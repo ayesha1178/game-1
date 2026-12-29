@@ -2,19 +2,24 @@ import React, { Component, Suspense, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import GameScene from './components/GameScene';
 import {
+  ChapterBriefing,
+  ChapterClearScreen,
+  ChapterSelect,
+  ConfirmDialog,
   CustomizePanel,
-  FailureScreen,
   GameHUD,
-  LevelSelect,
+  LoadingOverlay,
   MainMenu,
   PauseMenu,
   ResultsScreen,
   SettingsModal,
-  StageClearScreen,
 } from './components/UI';
-import { QuestionPanelOverlay, SignaturePadOverlay } from './components/StageOverlays';
+import {
+  PanelConversationOverlay,
+  ReceptionCheckInOverlay,
+  WaitingRoomOverlay,
+} from './components/StageOverlays';
 import { useGameStore } from './systems/useGameStore';
-import { audio } from './systems/AudioManager';
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -28,9 +33,9 @@ class ErrorBoundary extends Component {
     if (this.state.error) {
       return (
         <div className="loading-screen">
-          <h2>WebGL Rendering Issue</h2>
+          <h2>Rendering Error</h2>
           <p>{String(this.state.error?.message || this.state.error)}</p>
-          <button className="btn-primary" onClick={() => window.location.reload()}>Reload Game</button>
+          <button className="btn-gold-bevel" onClick={() => window.location.reload()}>RELOAD</button>
         </div>
       );
     }
@@ -40,80 +45,82 @@ class ErrorBoundary extends Component {
 
 export default function App() {
   const screen = useGameStore((s) => s.screen);
-  const stageIndex = useGameStore((s) => s.stageIndex);
-  const completeStage = useGameStore((s) => s.completeStage);
-  const triggerFailure = useGameStore((s) => s.triggerFailure);
+  const chapterIndex = useGameStore((s) => s.chapterIndex);
   const resetToken = useGameStore((s) => s.resetToken);
-  const badgeReady = useGameStore((s) => s.badgeReady);
-  const badgeScore = useGameStore((s) => s.badgeScore);
-  const setBadgeReady = useGameStore((s) => s.setBadgeReady);
-  const [sigOpen, setSigOpen] = useState(false);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
+  const completeChapter = useGameStore((s) => s.completeChapter);
+  const setBadgeCollected = useGameStore((s) => s.setBadgeCollected);
+  const [checkInOpen, setCheckInOpen] = useState(false);
 
-  // Only clear signature dialog on stage reset/change (preserving badgeReady across Pause/Resume!)
-  useEffect(() => {
-    setSigOpen(false);
-  }, [resetToken, stageIndex]);
+  useEffect(() => { setCheckInOpen(false); }, [resetToken, chapterIndex]);
+
+  const dpr = graphicsQuality === 'performance' ? [1, 1] : graphicsQuality === 'balanced' ? [1, 1.5] : [1, 2];
 
   return (
     <div className="app-shell">
       <ErrorBoundary>
         <Canvas
-          shadows
-          dpr={[1, 2]}
-          camera={{ fov: 44, near: 0.1, far: 120, position: [0, 1.8, 3.2] }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          shadows={graphicsQuality !== 'performance'}
+          dpr={dpr}
+          camera={{ fov: 42, near: 0.1, far: 120, position: [0, 1.56, 2.55] }}
+          gl={{ antialias: graphicsQuality !== 'performance', powerPreference: 'high-performance' }}
         >
           <Suspense fallback={null}>
-            <GameScene
-              onOpenSignature={() => setSigOpen(true)}
-              badgeReady={badgeReady}
-              onPickupBadge={() => {
-                setBadgeReady(false);
-                completeStage(badgeScore, 'Clean signature! Visitor badge acquired.');
-              }}
-            />
+            <GameScene onOpenCheckIn={() => setCheckInOpen(true)} />
           </Suspense>
         </Canvas>
       </ErrorBoundary>
 
       {screen === 'menu' && <MainMenu />}
       {screen === 'customize' && <CustomizePanel />}
-      {screen === 'levels' && <LevelSelect />}
+      {screen === 'chapters' && <ChapterSelect />}
+      {screen === 'briefing' && <ChapterBriefing />}
       {screen === 'settings' && <SettingsModal />}
+      {screen === 'loading' && <LoadingOverlay />}
       {screen === 'playing' && <GameHUD />}
       {screen === 'paused' && <PauseMenu />}
-      {screen === 'failed' && <FailureScreen />}
-      {screen === 'stageClear' && <StageClearScreen />}
+      {screen === 'chapterClear' && <ChapterClearScreen />}
       {screen === 'results' && <ResultsScreen />}
 
-      {/* Stage 2 Interactive Signature Tablet */}
-      {screen === 'playing' && stageIndex === 1 && sigOpen && (
-        <SignaturePadOverlay
-          onComplete={(score) => {
-            setSigOpen(false);
-            setBadgeReady(true, score);
-            audio.paperRustle();
-          }}
-          onFail={(title, detail) => {
-            setSigOpen(false);
-            triggerFailure(title, detail);
+      {/* Chapter 1 — Reception Check-In & Badge Collection */}
+      {screen === 'playing' && chapterIndex === 0 && checkInOpen && (
+        <ReceptionCheckInOverlay
+          onClose={() => setCheckInOpen(false)}
+          onDone={() => {
+            setCheckInOpen(false);
+            setBadgeCollected(true);
+            completeChapter(92, 'Checked in politely, ID verified, and visitor badge collected.');
           }}
         />
       )}
 
-      {/* Stage 8 Interactive Corporate Interview Panel */}
-      {screen === 'playing' && stageIndex === 7 && (
-        <QuestionPanelOverlay
+      {/* Chapter 2 — Executive Waiting Room */}
+      {screen === 'playing' && chapterIndex === 1 && (
+        <WaitingRoomOverlay
           key={resetToken}
-          onDone={(score) => {
-            audio.successChime();
-            completeStage(score, 'Survived three panel questions without staring at a forehead.');
-          }}
-          onFail={(title, detail) => {
-            triggerFailure(title, detail);
-          }}
+          onDone={(score) => completeChapter(score, 'Completed waiting-room preparation and entered Room 403.')}
         />
       )}
+
+      {/* Chapter 3 — Panel Interview */}
+      {screen === 'playing' && chapterIndex === 2 && (
+        <PanelConversationOverlay
+          key={`ch3_${resetToken}`}
+          chapter={3}
+          onComplete={(score) => completeChapter(score, 'Completed all six interview rounds.')}
+        />
+      )}
+
+      {/* Chapter 4 — Pressure Test */}
+      {screen === 'playing' && chapterIndex === 3 && (
+        <PanelConversationOverlay
+          key={`ch4_${resetToken}`}
+          chapter={4}
+          onComplete={(score) => completeChapter(score, 'Survived interruptions, project probe, conflict, and silence test.')}
+        />
+      )}
+
+      <ConfirmDialog />
     </div>
   );
 }

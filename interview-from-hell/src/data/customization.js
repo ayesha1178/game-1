@@ -1,85 +1,92 @@
 export const SKIN_TONES = [
-  { id: 'fair', label: 'Fair', color: '#E8C5B0', shadow: '#C89B82' },
+  { id: 'warmWheat', label: 'Warm Wheat', color: '#C99874', shadow: '#9E7051' },
   { id: 'lightOlive', label: 'Light Olive', color: '#D7B094', shadow: '#B5886A' },
-  { id: 'warmTan', label: 'Warm Tan', color: '#C08E6B', shadow: '#9B6B4B' },
-  { id: 'brown', label: 'Brown', color: '#946243', shadow: '#71462C' },
-  { id: 'deep', label: 'Deep', color: '#643E29', shadow: '#482B1B' },
+  { id: 'mediumIndian', label: 'Medium Warm', color: '#B07B56', shadow: '#855739' },
+  { id: 'richBrown', label: 'Rich Brown', color: '#8C5A3C', shadow: '#633D26' },
+  { id: 'deep', label: 'Deep Espresso', color: '#5E3A26', shadow: '#412516' },
+];
+
+export const FACE_PRESETS = [
+  { id: 'oval', label: 'Natural Oval', jawScale: 0.86, cheekScale: 0.94, browHeight: 0.036, noseScale: 1.0 },
+  { id: 'angular', label: 'Defined Jaw', jawScale: 0.93, cheekScale: 0.92, browHeight: 0.035, noseScale: 0.98 },
+  { id: 'soft', label: 'Soft Youthful', jawScale: 0.81, cheekScale: 0.98, browHeight: 0.038, noseScale: 0.94 },
+  { id: 'broad', label: 'Broad Classic', jawScale: 0.95, cheekScale: 1.0, browHeight: 0.034, noseScale: 1.05 },
+];
+
+export const EYE_COLORS = [
+  { id: 'darkBrown', label: 'Dark Brown', color: '#261710' },
+  { id: 'hazel', label: 'Warm Hazel', color: '#583A22' },
+  { id: 'amber', label: 'Amber Brown', color: '#784E29' },
+  { id: 'grey', label: 'Slate Grey', color: '#5C6670' },
+  { id: 'green', label: 'Deep Green', color: '#3F5D46' },
 ];
 
 export const HAIR_COLORS = [
-  { id: 'darkBrown', label: 'Dark Brown', color: '#2B1E17' },
-  { id: 'black', label: 'Black', color: '#141416' },
+  { id: 'black', label: 'Natural Black', color: '#141315' },
+  { id: 'espresso', label: 'Dark Espresso', color: '#261B15' },
+  { id: 'darkBrown', label: 'Dark Brown', color: '#3B281D' },
   { id: 'chestnut', label: 'Chestnut', color: '#5A3825' },
-  { id: 'auburn', label: 'Auburn', color: '#6E321F' },
-  { id: 'dirtyBlonde', label: 'Dark Blonde', color: '#8C6F47' },
 ];
 
 export const HAIR_STYLES = [
   { id: 'textured', label: 'Short Textured' },
-  { id: 'slicked', label: 'Side Part' },
-  { id: 'curly', label: 'Soft Crop' },
-  { id: 'cropped', label: 'Close Buzz' },
+  { id: 'slicked', label: 'Executive Part' },
+  { id: 'curly', label: 'Natural Wave' },
+  { id: 'cropped', label: 'Clean Taper' },
 ];
 
 export const FACIAL_HAIR = [
-  { id: 'clean', label: 'Clean Shaven' },
   { id: 'stubble', label: 'Light Stubble' },
+  { id: 'clean', label: 'Clean Shaven' },
   { id: 'trimmed', label: 'Trimmed Beard' },
 ];
 
 export const SHIRT_COLORS = [
-  { id: 'sky', label: 'Light Blue', color: '#A9C4DC' },
-  { id: 'white', label: 'Crisp White', color: '#E6EAEF' },
+  { id: 'sky', label: 'Light Blue', color: '#A5C1DC' },
+  { id: 'white', label: 'Crisp White', color: '#ECEFF2' },
+  { id: 'ice', label: 'Pale Ice', color: '#C9D8E6' },
   { id: 'slate', label: 'Slate Blue', color: '#6E88A4' },
-  { id: 'sage', label: 'Muted Sage', color: '#8EA197' },
-  { id: 'blush', label: 'Pale Lavender', color: '#C5BDD0' },
+  { id: 'charcoal', label: 'Muted Slate', color: '#555E6B' },
 ];
 
 export const TROUSER_COLORS = [
-  { id: 'charcoal', label: 'Charcoal', color: '#3C3E42' },
-  { id: 'navy', label: 'Midnight Navy', color: '#263042' },
-  { id: 'taupe', label: 'Warm Taupe', color: '#5B534B' },
-  { id: 'black', label: 'Obsidian', color: '#1C1E22' },
+  { id: 'charcoal', label: 'Charcoal', color: '#34373D' },
+  { id: 'navy', label: 'Deep Navy', color: '#212938' },
+  { id: 'obsidian', label: 'Obsidian', color: '#181A1F' },
+  { id: 'taupe', label: 'Warm Grey', color: '#56514B' },
 ];
 
 export const SHOE_COLORS = [
-  { id: 'espresso', label: 'Espresso Brown', color: '#3E261B' },
-  { id: 'cognac', label: 'Cognac', color: '#703D21' },
-  { id: 'black', label: 'Polished Black', color: '#18181A' },
-];
-
-export const EYE_COLORS = [
-  { id: 'hazel', label: 'Hazel Brown', color: '#5B3E28' },
-  { id: 'darkBrown', label: 'Dark Brown', color: '#2B1B12' },
-  { id: 'blue', label: 'Steel Blue', color: '#4B7496' },
-  { id: 'green', label: 'Green', color: '#4E7052' },
-  { id: 'grey', label: 'Slate Grey', color: '#69727A' },
+  { id: 'espresso', label: 'Espresso Brown', color: '#3A2319' },
+  { id: 'black', label: 'Polished Black', color: '#161618' },
+  { id: 'cognac', label: 'Cognac Leather', color: '#6B3B21' },
 ];
 
 export const DEFAULT_CUSTOMIZATION = {
-  skinTone: 'lightOlive',
+  facePreset: 'oval',
+  skinTone: 'mediumIndian',
   hairStyle: 'textured',
-  hairColor: 'darkBrown',
+  hairColor: 'black',
   facialHair: 'stubble',
   shirtColor: 'sky',
   trouserColor: 'charcoal',
   shoeColor: 'espresso',
+  eyeColor: 'darkBrown',
   glasses: false,
   watch: true,
-  eyeColor: 'hazel',
 };
 
 export const getColorById = (list, id, fallback = '#888888') =>
   list.find((x) => x.id === id)?.color ?? fallback;
 
-/**
- * Validates any persisted customization object so stale/corrupt localStorage values
- * never produce missing materials or invisible body parts.
- */
+export const getPresetById = (list, id) =>
+  list.find((x) => x.id === id) ?? list[0];
+
 export function sanitizeCustomization(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const validId = (list, val, def) => (list.some((x) => x.id === val) ? val : def);
   return {
+    facePreset: validId(FACE_PRESETS, src.facePreset, DEFAULT_CUSTOMIZATION.facePreset),
     skinTone: validId(SKIN_TONES, src.skinTone, DEFAULT_CUSTOMIZATION.skinTone),
     hairStyle: validId(HAIR_STYLES, src.hairStyle, DEFAULT_CUSTOMIZATION.hairStyle),
     hairColor: validId(HAIR_COLORS, src.hairColor, DEFAULT_CUSTOMIZATION.hairColor),

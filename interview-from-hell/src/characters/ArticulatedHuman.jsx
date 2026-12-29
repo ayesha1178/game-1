@@ -10,34 +10,137 @@ import {
 } from './humanMotion';
 
 /**
- * High-detail articulated procedural PBR human character with full biomechanical motion:
- * - Stride-coupled walk cycle (zero foot sliding) with ankle heel-to-toe roll, pelvis bob/sway/twist
- * - Multi-phase sit/stand transitions with forward preparation lean & weight shift
- * - Turn-in-place stepping when rotating
- * - Smooth cross-blended 15-expression facial system + irregular eye saccades & double-blinks
- * - Nervous body language (chest/shoulder breathing, throat swallow, subtle shrug, finger fidgets, tremors)
- * - Autonomous interviewer behaviors (watch-check, arm-crossing, typing, note-writing, posture shifts, nods)
+ * Shared sculpted anatomical LatheGeometry profiles (allocated once globally).
+ * Replaces blocky box/sphere primitives with smooth, believable 1:7.6 human proportions.
+ */
+let _sharedGeos = null;
+function getSharedGeos() {
+  if (_sharedGeos) return _sharedGeos;
+
+  // Tapered chest/waist/ribcage profile (male athletic-average)
+  const torsoPts = [
+    new THREE.Vector2(0.01, -0.02),
+    new THREE.Vector2(0.118, 0.0),
+    new THREE.Vector2(0.125, 0.08),
+    new THREE.Vector2(0.132, 0.19),
+    new THREE.Vector2(0.155, 0.32),
+    new THREE.Vector2(0.164, 0.41),
+    new THREE.Vector2(0.148, 0.46),
+    new THREE.Vector2(0.082, 0.49),
+    new THREE.Vector2(0.01, 0.5),
+  ];
+  const torso = new THREE.LatheGeometry(torsoPts, 24);
+  torso.scale(1.18, 1.0, 0.72); // Broad across shoulders, natural chest depth
+
+  // Contoured pelvis / hip transition
+  const pelvisPts = [
+    new THREE.Vector2(0.01, -0.09),
+    new THREE.Vector2(0.115, -0.07),
+    new THREE.Vector2(0.138, 0.0),
+    new THREE.Vector2(0.132, 0.075),
+    new THREE.Vector2(0.118, 0.095),
+    new THREE.Vector2(0.01, 0.1),
+  ];
+  const pelvis = new THREE.LatheGeometry(pelvisPts, 22);
+  pelvis.scale(1.16, 1.0, 0.76);
+
+  // Tapered neck + subtle trapezius base
+  const neckPts = [
+    new THREE.Vector2(0.078, -0.02),
+    new THREE.Vector2(0.062, 0.02),
+    new THREE.Vector2(0.052, 0.07),
+    new THREE.Vector2(0.05, 0.12),
+  ];
+  const neck = new THREE.LatheGeometry(neckPts, 18);
+
+  // Sculpted thigh contour (fuller upper, tapered toward knee)
+  const thighPts = [
+    new THREE.Vector2(0.052, -0.41),
+    new THREE.Vector2(0.062, -0.28),
+    new THREE.Vector2(0.074, -0.14),
+    new THREE.Vector2(0.082, -0.02),
+    new THREE.Vector2(0.076, 0.04),
+  ];
+  const thigh = new THREE.LatheGeometry(thighPts, 18);
+
+  // Sculpted calf contour (subtle gastrocnemius fullness, slim ankle)
+  const calfPts = [
+    new THREE.Vector2(0.036, -0.39),
+    new THREE.Vector2(0.042, -0.28),
+    new THREE.Vector2(0.056, -0.14),
+    new THREE.Vector2(0.054, -0.04),
+    new THREE.Vector2(0.048, 0.02),
+  ];
+  const calf = new THREE.LatheGeometry(calfPts, 18);
+
+  // Tapered upper arm (deltoid down to elbow)
+  const upperArmPts = [
+    new THREE.Vector2(0.038, -0.28),
+    new THREE.Vector2(0.043, -0.18),
+    new THREE.Vector2(0.051, -0.06),
+    new THREE.Vector2(0.054, 0.0),
+    new THREE.Vector2(0.036, 0.038),
+  ];
+  const upperArm = new THREE.LatheGeometry(upperArmPts, 16);
+
+  // Tapered forearm (elbow down to slim wrist)
+  const forearmPts = [
+    new THREE.Vector2(0.029, -0.265),
+    new THREE.Vector2(0.034, -0.17),
+    new THREE.Vector2(0.041, -0.05),
+    new THREE.Vector2(0.038, 0.015),
+  ];
+  const forearm = new THREE.LatheGeometry(forearmPts, 16);
+
+  // Realistic human skull + cheekbone + jawline proportion
+  const headPts = [
+    new THREE.Vector2(0.008, -0.105), // chin
+    new THREE.Vector2(0.042, -0.095),
+    new THREE.Vector2(0.072, -0.065), // jaw
+    new THREE.Vector2(0.088, -0.025), // cheek
+    new THREE.Vector2(0.094, 0.02),   // brow/temples
+    new THREE.Vector2(0.092, 0.068),  // forehead
+    new THREE.Vector2(0.076, 0.102),
+    new THREE.Vector2(0.042, 0.118),
+    new THREE.Vector2(0.005, 0.122),
+  ];
+  const head = new THREE.LatheGeometry(headPts, 28);
+  head.scale(0.92, 1.0, 1.06);
+
+  // Natural nose bridge + tip profile
+  const nose = new THREE.CylinderGeometry(0.007, 0.013, 0.046, 10);
+  nose.scale(0.95, 1.0, 1.15);
+
+  _sharedGeos = { torso, pelvis, neck, thigh, calf, upperArm, forearm, head, nose };
+  return _sharedGeos;
+}
+
+/**
+ * Anatomically sculpted articulated human character (1:7.6 realistic proportions).
+ * Supports face presets, skin/eye/hair/clothing customization, live GPU-safe material
+ * updates + disposal, irregular double-blinks, saccades, nervous swallow, stride-coupled
+ * gait, multi-phase sit/stand, and autonomous interviewer behavior loops.
  */
 export default function ArticulatedHuman({
   position = [0, 0, 0],
   rotation = [0, 0, 0],
-  motionRef = null, // Optional 60fps ref { x, z, yaw, walkSpeed, turnRate, sitAmount, pose, mood, stress, armR, armL, headLook, gripR, gripL }
-  skinColor = '#D7B094',
-  hairColor = '#2B1E17',
+  motionRef = null,
+  facePreset = { jawScale: 0.86, cheekScale: 0.94, browHeight: 0.036, noseScale: 1.0 },
+  skinColor = '#B07B56',
+  hairColor = '#141315',
   hairStyle = 'textured', // textured | slicked | curly | cropped | bob
   templeGrey = false,
   facialHair = 'stubble', // clean | stubble | trimmed
-  eyeColor = '#5B3E28',
-  shirtColor = '#A9C4DC',
+  eyeColor = '#261710',
+  shirtColor = '#A5C1DC',
   jacketColor = null,
   tieColor = null,
-  trouserColor = '#3C3E42',
-  shoeColor = '#3E261B',
+  trouserColor = '#34373D',
+  shoeColor = '#3A2319',
   glasses = false,
   watch = true,
   female = false,
   scale = 1,
-  // Static/prop state fallbacks
   mood = 'neutral',
   stress = 0,
   pose = 'idle',
@@ -49,8 +152,9 @@ export default function ArticulatedHuman({
   walkSpeed = 0,
   sitAmount = 0,
   checkingWatch = false,
-  behavior = 'none', // none | sharma | meera | daniel | receptionist
+  behavior = 'none',
 }) {
+  const geos = useMemo(() => getSharedGeos(), []);
   const rootRef = useRef();
   const pelvisRef = useRef();
   const torsoRef = useRef();
@@ -93,46 +197,48 @@ export default function ArticulatedHuman({
     swallowAmt: 0,
     phase: Math.random() * Math.PI * 2,
     walkPhase: 0,
-    turnPhase: 0,
-    // Interviewer autonomous sub-behavior cycle
     actTimer: 2.5 + Math.random() * 4.0,
-    actMode: 'idle', // idle | typing | writing | crossArms | checkWatch | nod | shift
-    // Smoothed state
+    actMode: 'idle',
     sitSmooth: sitAmount,
     speedSmooth: 0,
     headY: 0,
     headX: 0,
-    // Smoothed expression channels
     expr: { ...EXPRESSION_PRESETS.neutral },
   });
 
-  // Allocate materials ONCE per character instance and update colors in-place (zero memory leak!)
   const hasJacket = Boolean(jacketColor);
   const hasTie = Boolean(tieColor);
-  const mats = useMemo(() => {
-    return {
-      skin: new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.54, metalness: 0.02 }),
-      blush: new THREE.MeshStandardMaterial({ color: '#C95A52', transparent: true, opacity: 0, roughness: 0.65, depthWrite: false }),
-      hair: new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.66, metalness: 0.08 }),
-      grey: new THREE.MeshStandardMaterial({ color: '#9BA0A6', roughness: 0.7, metalness: 0.05 }),
-      shirt: new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.82, metalness: 0.02 }),
-      jacket: new THREE.MeshStandardMaterial({ color: jacketColor || '#24272D', roughness: 0.74, metalness: 0.04 }),
-      tie: new THREE.MeshStandardMaterial({ color: tieColor || '#5A1F24', roughness: 0.46, metalness: 0.14 }),
-      trousers: new THREE.MeshStandardMaterial({ color: trouserColor, roughness: 0.84, metalness: 0.03 }),
-      shoes: new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.34, metalness: 0.08 }),
-      belt: new THREE.MeshStandardMaterial({ color: '#2C1D15', roughness: 0.42, metalness: 0.05 }),
-      metal: new THREE.MeshStandardMaterial({ color: '#C6CCD4', roughness: 0.24, metalness: 0.9 }),
-      sclera: new THREE.MeshStandardMaterial({ color: '#F2EFE9', roughness: 0.18, metalness: 0.0 }),
-      iris: new THREE.MeshStandardMaterial({ color: eyeColor, roughness: 0.12, metalness: 0.06 }),
-      pupil: new THREE.MeshStandardMaterial({ color: '#0D0D0F', roughness: 0.08, metalness: 0.1 }),
-      lip: new THREE.MeshStandardMaterial({ color: new THREE.Color(skinColor).lerp(new THREE.Color('#A85B56'), 0.48), roughness: 0.44 }),
-      beard: new THREE.MeshStandardMaterial({ color: new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), facialHair === 'stubble' ? 0.56 : 0.08), roughness: 0.88 }),
-      glassesFrame: new THREE.MeshStandardMaterial({ color: '#14161A', roughness: 0.32, metalness: 0.4 }),
-      glassLens: new THREE.MeshPhysicalMaterial({ color: '#DCEBFF', transparent: true, opacity: 0.18, roughness: 0.04, metalness: 0.1 }),
-    };
-  }, []);
 
-  // Update colors cleanly without reallocating GPU materials
+  // Subtle procedural skin micro-grain + fabric roughness via MeshPhysicalMaterial
+  const mats = useMemo(() => ({
+    skin: new THREE.MeshPhysicalMaterial({ color: skinColor, roughness: 0.48, metalness: 0.0, sheen: 0.16, sheenColor: new THREE.Color('#D9A78C'), sheenRoughness: 0.8 }),
+    blush: new THREE.MeshStandardMaterial({ color: '#B44E46', transparent: true, opacity: 0, roughness: 0.65, depthWrite: false }),
+    hair: new THREE.MeshPhysicalMaterial({ color: hairColor, roughness: 0.58, metalness: 0.06, sheen: 0.35, sheenRoughness: 0.5 }),
+    grey: new THREE.MeshStandardMaterial({ color: '#8E949C', roughness: 0.65, metalness: 0.04 }),
+    shirt: new THREE.MeshPhysicalMaterial({ color: shirtColor, roughness: 0.78, metalness: 0.0, sheen: 0.32, sheenRoughness: 0.75 }),
+    jacket: new THREE.MeshPhysicalMaterial({ color: jacketColor || '#24272D', roughness: 0.72, metalness: 0.02, sheen: 0.28, sheenRoughness: 0.7 }),
+    tie: new THREE.MeshStandardMaterial({ color: tieColor || '#4C1D24', roughness: 0.42, metalness: 0.14 }),
+    trousers: new THREE.MeshPhysicalMaterial({ color: trouserColor, roughness: 0.82, metalness: 0.02, sheen: 0.22, sheenRoughness: 0.8 }),
+    shoes: new THREE.MeshPhysicalMaterial({ color: shoeColor, roughness: 0.28, metalness: 0.06, clearcoat: 0.25, clearcoatRoughness: 0.3 }),
+    sole: new THREE.MeshStandardMaterial({ color: '#171514', roughness: 0.75 }),
+    belt: new THREE.MeshStandardMaterial({ color: '#241812', roughness: 0.38, metalness: 0.06 }),
+    metal: new THREE.MeshStandardMaterial({ color: '#C8CED6', roughness: 0.2, metalness: 0.92 }),
+    sclera: new THREE.MeshStandardMaterial({ color: '#ECE8E2', roughness: 0.16 }),
+    iris: new THREE.MeshStandardMaterial({ color: eyeColor, roughness: 0.1, metalness: 0.04 }),
+    pupil: new THREE.MeshStandardMaterial({ color: '#09090B', roughness: 0.05 }),
+    lash: new THREE.MeshStandardMaterial({ color: '#141110', roughness: 0.7 }),
+    lip: new THREE.MeshStandardMaterial({ color: new THREE.Color(skinColor).lerp(new THREE.Color('#8E4A46'), 0.42), roughness: 0.42 }),
+    beard: new THREE.MeshStandardMaterial({
+      color: new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), facialHair === 'stubble' ? 0.62 : 0.16),
+      roughness: 0.86,
+      transparent: facialHair === 'stubble',
+      opacity: facialHair === 'stubble' ? 0.42 : 0.95,
+    }),
+    glassesFrame: new THREE.MeshStandardMaterial({ color: '#16181C', roughness: 0.28, metalness: 0.55 }),
+    glassLens: new THREE.MeshPhysicalMaterial({ color: '#DCEBFF', transparent: true, opacity: 0.15, roughness: 0.04 }),
+    dial: new THREE.MeshStandardMaterial({ color: '#F3F4F6', roughness: 0.2 }),
+  }), []);
+
   useEffect(() => {
     mats.skin.color.set(skinColor);
     mats.hair.color.set(hairColor);
@@ -142,22 +248,19 @@ export default function ArticulatedHuman({
     mats.trousers.color.set(trouserColor);
     mats.shoes.color.set(shoeColor);
     mats.iris.color.set(eyeColor);
-    mats.lip.color.copy(new THREE.Color(skinColor).lerp(new THREE.Color('#A85B56'), 0.48));
-    mats.beard.color.copy(new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), facialHair === 'stubble' ? 0.56 : 0.08));
+    mats.lip.color.copy(new THREE.Color(skinColor).lerp(new THREE.Color('#8E4A46'), 0.42));
+    mats.beard.color.copy(new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), facialHair === 'stubble' ? 0.62 : 0.16));
+    mats.beard.transparent = facialHair === 'stubble';
+    mats.beard.opacity = facialHair === 'stubble' ? 0.42 : 0.95;
+    mats.beard.needsUpdate = true;
   }, [mats, skinColor, hairColor, facialHair, eyeColor, shirtColor, jacketColor, tieColor, trouserColor, shoeColor]);
 
-  // Properly dispose all GPU materials on unmount
-  useEffect(() => {
-    return () => {
-      Object.values(mats).forEach((m) => m?.dispose?.());
-    };
-  }, [mats]);
+  useEffect(() => () => { Object.values(mats).forEach((m) => m?.dispose?.()); }, [mats]);
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(0.05, rawDelta);
     const a = animRef.current;
 
-    // Pull live motionRef values when driven by the 60fps player controller
     const m = motionRef?.current;
     const liveWalkSpeed = m ? m.walkSpeed : walkSpeed;
     const liveTurnRate = m ? (m.turnRate ?? 0) : 0;
@@ -167,11 +270,10 @@ export default function ArticulatedHuman({
     const liveStress = m ? (m.stress ?? stress) : stress;
     const liveArmR = m ? m.armR : rightArmTarget;
     const liveArmL = m ? m.armL : leftArmTarget;
-    const liveGripR = m ? (m.gripR ?? 0.12) : handGripR;
-    const liveGripL = m ? (m.gripL ?? 0.12) : handGripL;
+    const liveGripR = m ? (m.gripR ?? 0.14) : handGripR;
+    const liveGripL = m ? (m.gripL ?? 0.14) : handGripL;
     const liveHeadLook = m?.headLook ?? headLook;
 
-    // Sync world root transform directly if driven by motionRef (zero React lag!)
     if (rootRef.current && m) {
       rootRef.current.position.x = m.x;
       rootRef.current.position.z = m.z;
@@ -179,77 +281,73 @@ export default function ArticulatedHuman({
     }
 
     const stressNorm = THREE.MathUtils.clamp(liveStress / 100, 0, 1);
-    a.phase += dt * (1.55 + stressNorm * 1.9);
+    a.phase += dt * (1.5 + stressNorm * 1.85);
     a.speedSmooth = damp(a.speedSmooth, liveWalkSpeed, 8, dt);
     a.sitSmooth = damp(a.sitSmooth, liveSit, 7, dt);
 
-    // 1. Stride-coupled gait phase (eliminates foot sliding!)
     const strideLen = 0.72 + Math.min(0.4, a.speedSmooth * 0.15);
     if (a.speedSmooth > 0.04 && a.sitSmooth < 0.35) {
       a.walkPhase += (a.speedSmooth / strideLen) * Math.PI * dt;
     }
     const turnAbs = Math.abs(liveTurnRate);
     const turnStepAmt = a.sitSmooth < 0.35 && a.speedSmooth < 0.25 ? THREE.MathUtils.clamp((turnAbs - 0.18) / 1.4, 0, 1) : 0;
-    if (turnStepAmt > 0.05) {
-      a.walkPhase += dt * (4.2 + turnStepAmt * 3.0);
-    }
+    if (turnStepAmt > 0.05) a.walkPhase += dt * (4.2 + turnStepAmt * 3.0);
 
-    const speedRatio = a.speedSmooth / 2.2;
-    const gait = evaluateGait(a.walkPhase, speedRatio, turnStepAmt);
+    const gait = evaluateGait(a.walkPhase, a.speedSmooth / 2.2, turnStepAmt);
     const sit = evaluateSitStand(a.sitSmooth);
     const walkWeight = 1 - THREE.MathUtils.clamp(a.sitSmooth * 2.2, 0, 1);
 
-    // 2. Autonomous interviewer micro-behavior state machine
+    // Autonomous interviewer behavior state machine
     let autoAct = checkingWatch ? 'checkWatch' : 'idle';
     if (behavior !== 'none' && !liveArmR) {
       a.actTimer -= dt;
       if (a.actTimer <= 0) {
         const r = Math.random();
         if (behavior === 'sharma') {
-          a.actMode = r < 0.26 ? 'checkWatch' : r < 0.56 ? 'crossArms' : r < 0.72 ? 'nod' : 'idle';
-          a.actTimer = a.actMode === 'checkWatch' ? 2.4 : a.actMode === 'nod' ? 1.4 : 4.2 + Math.random() * 3.5;
+          a.actMode = r < 0.24 ? 'checkWatch' : r < 0.54 ? 'crossArms' : r < 0.74 ? 'nod' : 'idle';
+          a.actTimer = a.actMode === 'checkWatch' ? 2.4 : a.actMode === 'nod' ? 1.4 : 4.2 + Math.random() * 3.4;
         } else if (behavior === 'meera') {
           a.actMode = r < 0.38 ? 'writing' : r < 0.68 ? 'nod' : r < 0.85 ? 'shift' : 'idle';
           a.actTimer = a.actMode === 'writing' ? 3.8 : 2.8 + Math.random() * 3.2;
         } else if (behavior === 'daniel') {
-          a.actMode = r < 0.52 ? 'typing' : r < 0.76 ? 'idle' : 'shift';
-          a.actTimer = a.actMode === 'typing' ? 4.4 : 2.5 + Math.random() * 2.8;
+          a.actMode = r < 0.54 ? 'typing' : r < 0.78 ? 'idle' : 'shift';
+          a.actTimer = a.actMode === 'typing' ? 4.4 : 2.6 + Math.random() * 2.8;
         } else if (behavior === 'receptionist') {
           a.actMode = r < 0.55 ? 'typing' : 'idle';
-          a.actTimer = 3.5 + Math.random() * 4.0;
+          a.actTimer = 3.5 + Math.random() * 3.5;
         }
       }
       autoAct = checkingWatch ? 'checkWatch' : a.actMode;
     }
 
-    // 3. Irregular natural blinking (with occasional realistic double-blinks!)
+    // Irregular natural blinking (with occasional double-blinks)
     a.blinkTimer -= dt;
     if (a.blinkTimer <= 0) {
       a.blinkAmt = 1;
       if (a.doubleBlinkQueued) {
         a.doubleBlinkQueued = false;
-        a.blinkTimer = 1.8 + Math.random() * 3.2 - stressNorm * 1.1;
-      } else if (Math.random() < (0.18 + stressNorm * 0.2)) {
+        a.blinkTimer = 2.0 + Math.random() * 3.2 - stressNorm * 1.1;
+      } else if (Math.random() < 0.18 + stressNorm * 0.18) {
         a.doubleBlinkQueued = true;
         a.blinkTimer = 0.22;
       } else {
-        a.blinkTimer = Math.max(0.9, 3.8 - stressNorm * 1.9 + Math.random() * 2.4);
+        a.blinkTimer = Math.max(0.9, 3.8 - stressNorm * 1.8 + Math.random() * 2.4);
       }
     }
     if (a.blinkAmt > 0) a.blinkAmt = Math.max(0, a.blinkAmt - dt * 10.5);
-    const lidScale = Math.max(0.06, a.blinkAmt > 0.5 ? 1 - (1 - a.blinkAmt) * 2 : a.blinkAmt * 2);
+    const lidY = Math.max(0.18, a.blinkAmt > 0.5 ? 1 - (1 - a.blinkAmt) * 2 : a.blinkAmt * 2);
     if (lidLRef.current && lidRRef.current) {
-      lidLRef.current.scale.y = lidScale;
-      lidRRef.current.scale.y = lidScale;
+      lidLRef.current.scale.y = lidY;
+      lidRRef.current.scale.y = lidY;
     }
 
-    // 4. Eye saccades (tiny micro-darts so eyes never freeze dead!)
+    // Eye saccades
     a.saccadeTimer -= dt;
     if (a.saccadeTimer <= 0) {
-      const lookAway = liveMood === 'embarrassed' ? 0.0045 : 0.0022;
-      a.saccadeTargetX = (Math.random() - 0.5) * lookAway * 2 + (liveMood === 'embarrassed' ? 0.003 : 0);
-      a.saccadeTargetY = (Math.random() - 0.5) * 0.0014 + (liveMood === 'embarrassed' ? -0.0028 : 0);
-      a.saccadeTimer = 0.7 + Math.random() * 1.8;
+      const lookAway = liveMood === 'embarrassed' ? 0.004 : 0.0018;
+      a.saccadeTargetX = (Math.random() - 0.5) * lookAway * 2;
+      a.saccadeTargetY = (Math.random() - 0.5) * 0.0012 + (liveMood === 'embarrassed' ? -0.002 : 0);
+      a.saccadeTimer = 0.8 + Math.random() * 1.9;
     }
     a.saccadeX = damp(a.saccadeX, a.saccadeTargetX, 16, dt);
     a.saccadeY = damp(a.saccadeY, a.saccadeTargetY, 16, dt);
@@ -260,52 +358,46 @@ export default function ArticulatedHuman({
       irisRRef.current.position.y = a.saccadeY;
     }
 
-    // 5. Smooth expression cross-blending (all 15 emotional states!)
+    // Smooth expression blend weights
     const targetExpr = EXPRESSION_PRESETS[liveMood] ?? EXPRESSION_PRESETS.neutral;
     const e = a.expr;
-    Object.keys(targetExpr).forEach((k) => {
-      e[k] = damp(e[k], targetExpr[k], 6.5, dt);
-    });
-    mats.blush.opacity = damp(mats.blush.opacity, Math.max(e.blush, stressNorm * 0.2), 4.0, dt);
+    Object.keys(targetExpr).forEach((k) => { e[k] = damp(e[k], targetExpr[k], 6.5, dt); });
+    mats.blush.opacity = damp(mats.blush.opacity, Math.max(e.blush * 0.65, stressNorm * 0.14), 4.0, dt);
 
+    const browOffset = (facePreset?.browHeight ?? 0.036) - 0.036;
     if (browLRef.current && browRRef.current) {
-      browLRef.current.position.y = e.browLY + Math.sin(a.phase * 0.8) * 0.001;
-      browRRef.current.position.y = e.browRY + Math.sin(a.phase * 0.8) * 0.001;
+      browLRef.current.position.y = (e.browLY - 0.004) + browOffset;
+      browRRef.current.position.y = (e.browRY - 0.004) + browOffset;
       browLRef.current.rotation.z = e.browLR;
       browRRef.current.rotation.z = e.browRR;
     }
     if (mouthRef.current) {
       mouthRef.current.scale.set(e.mouthSX, e.mouthSY, 1);
       mouthRef.current.rotation.z = e.mouthRZ;
-      mouthRef.current.position.y = e.mouthY;
+      mouthRef.current.position.y = e.mouthY - 0.002;
     }
 
-    // 6. Nervous throat swallow micro-animation
+    // Subtle throat swallow
     a.swallowTimer -= dt;
     if (a.swallowTimer <= 0 && stressNorm > 0.25) {
       a.swallowAmt = 1;
-      a.swallowTimer = 4.2 + Math.random() * 5.0 - stressNorm * 1.5;
+      a.swallowTimer = 4.4 + Math.random() * 4.8 - stressNorm * 1.4;
     }
     if (a.swallowAmt > 0) a.swallowAmt = Math.max(0, a.swallowAmt - dt * 2.4);
     if (throatRef.current) {
-      throatRef.current.position.y = 0.045 - Math.sin(a.swallowAmt * Math.PI) * 0.012;
-      throatRef.current.scale.z = 1 + Math.sin(a.swallowAmt * Math.PI) * 0.14;
+      throatRef.current.position.y = 0.045 - Math.sin(a.swallowAmt * Math.PI) * 0.01;
     }
 
-    // Subtle stress tremor (visual presentation only — never alters gameplay physics!)
-    const tremor = stressNorm * stressNorm * 0.012;
+    const tremor = stressNorm * stressNorm * 0.01;
     const tx = Math.sin(a.phase * 21.3) * tremor;
     const ty = Math.cos(a.phase * 24.7) * tremor;
 
-    // 7. Pelvis (Root height, weight shift, walk bob, sit/stand shift, fall/bonk!)
     if (pelvisRef.current) {
-      let fallRotX = 0;
-      let fallY = 0;
-      if (livePose === 'falling') { fallRotX = -1.25; fallY = 0.16; }
-      else if (livePose === 'bonked') { fallRotX = -0.28; fallY = -0.04; }
-
-      const idleShiftX = Math.sin(a.phase * 0.34) * (0.012 + stressNorm * 0.008) * walkWeight;
-      const seatedShift = autoAct === 'shift' ? Math.sin(a.phase * 1.1) * 0.018 : 0;
+      let fallRotX = 0, fallY = 0;
+      if (livePose === 'falling') { fallRotX = -1.2; fallY = 0.15; }
+      else if (livePose === 'bonked') { fallRotX = -0.22; fallY = -0.03; }
+      const idleShiftX = Math.sin(a.phase * 0.32) * (0.01 + stressNorm * 0.006) * walkWeight;
+      const seatedShift = autoAct === 'shift' ? Math.sin(a.phase * 1.0) * 0.015 : 0;
 
       pelvisRef.current.position.x = damp(pelvisRef.current.position.x, gait.pelvisSwayX * walkWeight + idleShiftX + seatedShift, 9, dt);
       pelvisRef.current.position.y = damp(pelvisRef.current.position.y, 0.9 - sit.pelvisDrop + gait.pelvisBobY * walkWeight + fallY, 9, dt);
@@ -315,39 +407,32 @@ export default function ArticulatedHuman({
       pelvisRef.current.rotation.z = damp(pelvisRef.current.rotation.z, gait.pelvisRollZ * walkWeight, 9, dt);
     }
 
-    // 8. Upper Torso / Spine (breathing chest expansion, counter-rotation, lean forward to sit/stand!)
     if (torsoRef.current) {
-      const breath = Math.sin(a.phase) * (0.014 + stressNorm * 0.014);
-      torsoRef.current.scale.set(1 + breath * 0.4, 1, 1 + breath);
-      const actLeanX = autoAct === 'writing' ? 0.14 : autoAct === 'typing' ? 0.1 : autoAct === 'crossArms' ? -0.05 : 0;
-      const targetLeanX = sit.torsoLeanX + gait.spineLeanX * walkWeight + actLeanX + Math.sin(a.phase * 0.5) * 0.01;
-      torsoRef.current.rotation.x = damp(torsoRef.current.rotation.x, targetLeanX, 7, dt);
+      const breath = Math.sin(a.phase) * (0.013 + stressNorm * 0.012);
+      torsoRef.current.scale.set(1 + breath * 0.38, 1, 1 + breath);
+      const actLeanX = autoAct === 'writing' ? 0.12 : autoAct === 'typing' ? 0.09 : autoAct === 'crossArms' ? -0.04 : 0;
+      torsoRef.current.rotation.x = damp(torsoRef.current.rotation.x, sit.torsoLeanX + gait.spineLeanX * walkWeight + actLeanX, 7, dt);
       torsoRef.current.rotation.y = damp(torsoRef.current.rotation.y, gait.spineYawY * walkWeight, 9, dt);
-      torsoRef.current.rotation.z = damp(torsoRef.current.rotation.z, gait.spineRollZ * walkWeight + Math.sin(a.phase * 0.36) * 0.008, 8, dt);
+      torsoRef.current.rotation.z = damp(torsoRef.current.rotation.z, gait.spineRollZ * walkWeight + Math.sin(a.phase * 0.34) * 0.006, 8, dt);
     }
 
-    // Subtle shoulder breathing lift + nervous tension shrug
-    const shoulderLift = Math.sin(a.phase) * (0.004 + stressNorm * 0.005) + e.shoulderShrug * (stressNorm * 0.8 + 0.2);
-    if (shoulderLRef.current) shoulderLRef.current.position.y = damp(shoulderLRef.current.position.y, 0.42 + shoulderLift, 8, dt);
-    if (shoulderRRef.current) shoulderRRef.current.position.y = damp(shoulderRRef.current.position.y, 0.42 + shoulderLift, 8, dt);
+    const shoulderLift = Math.sin(a.phase) * (0.003 + stressNorm * 0.004) + e.shoulderShrug * (stressNorm * 0.7 + 0.15);
+    if (shoulderLRef.current) shoulderLRef.current.position.y = damp(shoulderLRef.current.position.y, 0.41 + shoulderLift, 8, dt);
+    if (shoulderRRef.current) shoulderRRef.current.position.y = damp(shoulderRRef.current.position.y, 0.41 + shoulderLift, 8, dt);
 
-    // 9. Head (tracks direction of attention smoothly without unnatural neck twisting!)
     if (headRef.current) {
-      const shakeHead = liveMood === 'disappointed' ? Math.sin(a.phase * 3.1) * 0.09 : 0;
-      const nodHead = autoAct === 'nod' ? Math.sin(a.phase * 3.6) * 0.085 : 0;
-      const actPitch = autoAct === 'writing' ? 0.3 : autoAct === 'typing' ? 0.2 : autoAct === 'checkWatch' ? 0.28 : 0;
-      const actYaw = autoAct === 'checkWatch' ? -0.26 : 0;
-      const rawYaw = THREE.MathUtils.clamp((liveHeadLook[0] ?? 0) + gait.headCounterY * walkWeight + shakeHead + actYaw, -0.78, 0.78);
-      const rawPitch = THREE.MathUtils.clamp((liveHeadLook[1] ?? 0) + e.headPitch + actPitch + nodHead + gait.headBobX * walkWeight, -0.42, 0.45);
-      a.headY = dampAngle(a.headY, rawYaw, 6.5, dt);
-      a.headX = damp(a.headX, rawPitch, 6.5, dt);
+      const shakeHead = liveMood === 'disappointed' ? Math.sin(a.phase * 2.8) * 0.08 : 0;
+      const nodHead = autoAct === 'nod' ? Math.sin(a.phase * 3.4) * 0.075 : 0;
+      const actPitch = autoAct === 'writing' ? 0.28 : autoAct === 'typing' ? 0.18 : autoAct === 'checkWatch' ? 0.26 : 0;
+      const actYaw = autoAct === 'checkWatch' ? -0.25 : 0;
+      a.headY = dampAngle(a.headY, THREE.MathUtils.clamp((liveHeadLook[0] ?? 0) + gait.headCounterY * walkWeight + shakeHead + actYaw, -0.72, 0.72), 6.5, dt);
+      a.headX = damp(a.headX, THREE.MathUtils.clamp((liveHeadLook[1] ?? 0) + e.headPitch + actPitch + nodHead + gait.headBobX * walkWeight, -0.38, 0.42), 6.5, dt);
       headRef.current.rotation.y = a.headY;
       headRef.current.rotation.x = a.headX;
     }
 
-    // 10. Legs & Feet (true heel-to-toe ankle pitch + sit/stand blend!)
     if (thighLRef.current && calfLRef.current && footLRef.current && thighRRef.current && calfRRef.current && footRRef.current) {
-      const nervousTap = stressNorm > 0.45 && a.sitSmooth > 0.6 ? Math.max(0, Math.sin(a.phase * 4.8)) * 0.09 * stressNorm : 0;
+      const nervousTap = stressNorm > 0.45 && a.sitSmooth > 0.6 ? Math.max(0, Math.sin(a.phase * 4.8)) * 0.08 * stressNorm : 0;
       thighLRef.current.rotation.x = damp(thighLRef.current.rotation.x, sit.hipFlex + gait.hipL * walkWeight, 11, dt);
       thighRRef.current.rotation.x = damp(thighRRef.current.rotation.x, sit.hipFlex + gait.hipR * walkWeight, 11, dt);
       calfLRef.current.rotation.x = damp(calfLRef.current.rotation.x, sit.kneeFlex + gait.kneeL * walkWeight, 11, dt);
@@ -356,28 +441,15 @@ export default function ArticulatedHuman({
       footRRef.current.rotation.x = damp(footRRef.current.rotation.x, sit.anklePitch + gait.footR * walkWeight - nervousTap, 12, dt);
     }
 
-    // 11. Right Arm (preparation/execution/recovery spring damping!)
     if (armRRef.current && foreRRef.current && handRRef.current) {
       let rx = sit.shoulderForward + gait.armR * walkWeight;
-      let ry = 0;
-      let rz = -0.14;
-      let ex = sit.elbowFlex + gait.elbowR * walkWeight;
-      let wx = 0;
-      let wz = 0;
+      let ry = 0, rz = -0.1, ex = sit.elbowFlex + gait.elbowR * walkWeight, wx = 0, wz = 0;
       if (liveArmR) {
-        rx = liveArmR.rx ?? rx;
-        ry = liveArmR.ry ?? ry;
-        rz = liveArmR.rz ?? rz;
-        ex = liveArmR.elbow ?? ex;
-        wx = liveArmR.wristX ?? wx;
-        wz = liveArmR.wristZ ?? wz;
-      } else if (autoAct === 'writing') {
-        rx = -0.72; rz = -0.06; ex = -0.84; wx = Math.sin(a.phase * 8.2) * 0.06; wz = Math.cos(a.phase * 6.1) * 0.04;
-      } else if (autoAct === 'typing') {
-        rx = -0.66; rz = -0.12; ex = -0.94 + Math.sin(a.phase * 11) * 0.04; wx = Math.sin(a.phase * 15) * 0.05;
-      } else if (autoAct === 'crossArms') {
-        rx = -0.56; ry = 0.25; rz = 0.34; ex = -1.25;
-      }
+        rx = liveArmR.rx ?? rx; ry = liveArmR.ry ?? ry; rz = liveArmR.rz ?? rz;
+        ex = liveArmR.elbow ?? ex; wx = liveArmR.wristX ?? wx; wz = liveArmR.wristZ ?? wz;
+      } else if (autoAct === 'writing') { rx = -0.7; rz = -0.05; ex = -0.82; wx = Math.sin(a.phase * 8) * 0.05; }
+      else if (autoAct === 'typing') { rx = -0.64; rz = -0.1; ex = -0.94 + Math.sin(a.phase * 11) * 0.03; }
+      else if (autoAct === 'crossArms') { rx = -0.54; ry = 0.24; rz = 0.3; ex = -1.24; }
       armRRef.current.rotation.x = damp(armRRef.current.rotation.x, rx + tx, 8, dt);
       armRRef.current.rotation.y = damp(armRRef.current.rotation.y, ry, 8, dt);
       armRRef.current.rotation.z = damp(armRRef.current.rotation.z, rz + ty, 8, dt);
@@ -386,72 +458,60 @@ export default function ArticulatedHuman({
       handRRef.current.rotation.z = damp(handRRef.current.rotation.z, wz, 10, dt);
     }
 
-    // 12. Left Arm
     if (armLRef.current && foreLRef.current && handLRef.current) {
       let rx = sit.shoulderForward + gait.armL * walkWeight;
-      let ry = 0;
-      let rz = 0.14;
-      let ex = sit.elbowFlex + gait.elbowL * walkWeight;
-      let wx = 0;
-      if (liveArmL) {
-        rx = liveArmL.rx ?? rx;
-        ry = liveArmL.ry ?? ry;
-        rz = liveArmL.rz ?? rz;
-        ex = liveArmL.elbow ?? ex;
-      } else if (autoAct === 'checkWatch') {
-        rx = -0.98; ry = -0.45; rz = 0.34; ex = -1.36;
-      } else if (autoAct === 'typing') {
-        rx = -0.66; rz = 0.12; ex = -0.94 + Math.cos(a.phase * 12) * 0.04; wx = Math.cos(a.phase * 14) * 0.05;
-      } else if (autoAct === 'crossArms') {
-        rx = -0.58; ry = -0.25; rz = -0.34; ex = -1.28;
-      }
-      armLRef.current.rotation.x = damp(armLRef.current.rotation.x, rx - tx * 0.6, 8, dt);
+      let ry = 0, rz = 0.1, ex = sit.elbowFlex + gait.elbowL * walkWeight;
+      if (liveArmL) { rx = liveArmL.rx ?? rx; ry = liveArmL.ry ?? ry; rz = liveArmL.rz ?? rz; ex = liveArmL.elbow ?? ex; }
+      else if (autoAct === 'checkWatch') { rx = -0.98; ry = -0.45; rz = 0.32; ex = -1.36; }
+      else if (autoAct === 'typing') { rx = -0.64; rz = 0.1; ex = -0.94 + Math.cos(a.phase * 12) * 0.03; }
+      else if (autoAct === 'crossArms') { rx = -0.56; ry = -0.24; rz = -0.3; ex = -1.26; }
+      armLRef.current.rotation.x = damp(armLRef.current.rotation.x, rx - tx * 0.5, 8, dt);
       armLRef.current.rotation.y = damp(armLRef.current.rotation.y, ry, 8, dt);
       armLRef.current.rotation.z = damp(armLRef.current.rotation.z, rz, 8, dt);
       foreLRef.current.rotation.x = damp(foreLRef.current.rotation.x, ex, 9, dt);
-      handLRef.current.rotation.x = damp(handLRef.current.rotation.x, wx, 10, dt);
     }
 
-    // 13. Independent sequential finger articulation (index leads, pinky trails)
     fingersRRef.current.forEach((f, idx) => {
       if (!f) return;
-      const wave = Math.sin(a.phase * (1.3 + stressNorm * 1.4) + idx * 0.55) * (0.045 + stressNorm * 0.1);
-      const baseCurl = 0.14 + idx * 0.055 + wave;
-      f.rotation.x = damp(f.rotation.x, THREE.MathUtils.lerp(baseCurl, 1.24 - idx * 0.04, liveGripR), 13 - idx * 0.8, dt);
+      const base = 0.14 + idx * 0.055 + Math.sin(a.phase * 1.3 + idx * 0.5) * (0.04 + stressNorm * 0.08);
+      f.rotation.x = damp(f.rotation.x, THREE.MathUtils.lerp(base, 1.2 - idx * 0.04, liveGripR), 13 - idx * 0.8, dt);
     });
     fingersLRef.current.forEach((f, idx) => {
       if (!f) return;
-      const wave = Math.cos(a.phase * (1.2 + stressNorm * 1.3) + idx * 0.6) * (0.045 + stressNorm * 0.1);
-      const baseCurl = 0.14 + idx * 0.055 + wave;
-      f.rotation.x = damp(f.rotation.x, THREE.MathUtils.lerp(baseCurl, 1.24 - idx * 0.04, liveGripL), 13 - idx * 0.8, dt);
+      const base = 0.14 + idx * 0.055 + Math.cos(a.phase * 1.2 + idx * 0.6) * (0.04 + stressNorm * 0.08);
+      f.rotation.x = damp(f.rotation.x, THREE.MathUtils.lerp(base, 1.2 - idx * 0.04, liveGripL), 13 - idx * 0.8, dt);
     });
   });
 
-  const shoulderW = female ? 0.185 : 0.215;
+  const shoulderX = female ? 0.175 : 0.2;
   const upperMat = hasJacket ? mats.jacket : mats.shirt;
-  const torsoW = female ? 0.155 : 0.18;
+  const torsoScaleX = female ? 0.88 : 1.0;
+  const jawScale = facePreset?.jawScale ?? 0.86;
+  const cheekScale = facePreset?.cheekScale ?? 0.94;
+  const noseScale = facePreset?.noseScale ?? 1.0;
 
   const renderHand = (side) => {
     const isRight = side === 'r';
     const refArr = isRight ? fingersRRef : fingersLRef;
     return (
       <group>
-        <mesh material={mats.skin} castShadow position={[0, -0.04, 0]}>
-          <boxGeometry args={[0.072, 0.082, 0.026]} />
+        {/* Sculpted tapered palm */}
+        <mesh material={mats.skin} castShadow position={[0, -0.038, 0]} scale={[1, 1, 0.42]}>
+          <sphereGeometry args={[0.038, 12, 10]} />
         </mesh>
-        {[-0.026, -0.009, 0.009, 0.026].map((fx, i) => (
-          <group key={i} position={[fx, -0.078, 0]} ref={(el) => { refArr.current[i] = el; }}>
-            <mesh material={mats.skin} castShadow position={[0, -0.024, 0]}>
-              <capsuleGeometry args={[0.0072, 0.036, 4, 8]} />
+        {[-0.024, -0.008, 0.008, 0.024].map((fx, i) => (
+          <group key={i} position={[fx, -0.072, 0]} ref={(el) => { refArr.current[i] = el; }}>
+            <mesh material={mats.skin} castShadow position={[0, -0.021, 0]}>
+              <capsuleGeometry args={[0.0068, 0.032, 4, 8]} />
             </mesh>
-            <mesh material={mats.skin} castShadow position={[0, -0.056, 0.004]} rotation={[0.18, 0, 0]}>
-              <capsuleGeometry args={[0.0062, 0.024, 4, 8]} />
+            <mesh material={mats.skin} castShadow position={[0, -0.048, 0.003]} rotation={[0.16, 0, 0]}>
+              <capsuleGeometry args={[0.0056, 0.02, 4, 8]} />
             </mesh>
           </group>
         ))}
-        <group position={[isRight ? 0.038 : -0.038, -0.038, 0.008]} rotation={[0, 0, isRight ? -0.58 : 0.58]}>
-          <mesh material={mats.skin} castShadow position={[0, -0.02, 0]}>
-            <capsuleGeometry args={[0.0085, 0.03, 4, 8]} />
+        <group position={[isRight ? 0.035 : -0.035, -0.032, 0.008]} rotation={[0, 0, isRight ? -0.58 : 0.58]}>
+          <mesh material={mats.skin} castShadow position={[0, -0.018, 0]}>
+            <capsuleGeometry args={[0.0078, 0.026, 4, 8]} />
           </mesh>
         </group>
       </group>
@@ -460,37 +520,35 @@ export default function ArticulatedHuman({
 
   return (
     <group ref={rootRef} position={position} rotation={rotation} scale={scale}>
-      {/* Pelvis / Hip block */}
       <group ref={pelvisRef} position={[0, 0.9, 0]}>
-        <mesh material={mats.trousers} castShadow receiveShadow>
-          <boxGeometry args={[torsoW * 1.72, 0.16, 0.21]} />
+        {/* Sculpted Pelvis & Belt */}
+        <mesh geometry={geos.pelvis} material={mats.trousers} castShadow receiveShadow scale={[torsoScaleX, 1, 1]} />
+        <mesh position={[0, 0.072, 0]} material={mats.belt} castShadow scale={[torsoScaleX * 1.18, 1, 0.78]}>
+          <cylinderGeometry args={[0.132, 0.136, 0.028, 22]} />
         </mesh>
-        <mesh position={[0, 0.068, 0]} material={mats.belt} castShadow>
-          <boxGeometry args={[torsoW * 1.76, 0.034, 0.216]} />
-        </mesh>
-        <mesh position={[0, 0.068, 0.111]} material={mats.metal}>
-          <boxGeometry args={[0.046, 0.038, 0.012]} />
+        <mesh position={[0, 0.072, 0.105]} material={mats.metal}>
+          <boxGeometry args={[0.04, 0.032, 0.01]} />
         </mesh>
 
-        {/* Left & Right Legs with dedicated ankle/foot pivots */}
+        {/* Sculpted Legs + Fitted Leather Dress Shoes */}
         {['l', 'r'].map((side) => {
           const s = side === 'l' ? -1 : 1;
           return (
-            <group key={side} position={[s * 0.095, -0.04, 0]} ref={side === 'l' ? thighLRef : thighRRef}>
-              <mesh position={[0, -0.21, 0]} material={mats.trousers} castShadow receiveShadow>
-                <capsuleGeometry args={[0.072, 0.31, 6, 12]} />
-              </mesh>
-              <group position={[0, -0.43, 0]} ref={side === 'l' ? calfLRef : calfRRef}>
-                <mesh position={[0, -0.2, 0]} material={mats.trousers} castShadow receiveShadow>
-                  <capsuleGeometry args={[0.06, 0.3, 6, 12]} />
-                </mesh>
-                {/* Dedicated Ankle / Foot Pivot */}
-                <group position={[0, -0.415, 0]} ref={side === 'l' ? footLRef : footRRef}>
-                  <mesh material={mats.shoes} castShadow receiveShadow position={[0, 0, 0.045]}>
-                    <boxGeometry args={[0.088, 0.056, 0.21]} />
+            <group key={side} position={[s * 0.088, -0.045, 0]} ref={side === 'l' ? thighLRef : thighRRef}>
+              <mesh geometry={geos.thigh} material={mats.trousers} castShadow receiveShadow />
+              <group position={[0, -0.415, 0]} ref={side === 'l' ? calfLRef : calfRRef}>
+                <mesh geometry={geos.calf} material={mats.trousers} castShadow receiveShadow />
+                <group position={[0, -0.41, 0]} ref={side === 'l' ? footLRef : footRRef}>
+                  {/* Sole */}
+                  <mesh position={[0, -0.024, 0.055]} material={mats.sole} castShadow receiveShadow>
+                    <boxGeometry args={[0.076, 0.016, 0.215]} />
                   </mesh>
-                  <mesh material={mats.shoes} castShadow position={[0, -0.004, 0.14]} rotation={[0.12, 0, 0]}>
-                    <sphereGeometry args={[0.045, 10, 8]} />
+                  {/* Upper leather vamp & tapered toe */}
+                  <mesh position={[0, 0.0, 0.045]} material={mats.shoes} castShadow scale={[0.92, 0.65, 1.85]}>
+                    <sphereGeometry args={[0.046, 14, 12]} />
+                  </mesh>
+                  <mesh position={[0, -0.022, -0.032]} material={mats.sole}>
+                    <boxGeometry args={[0.068, 0.024, 0.056]} />
                   </mesh>
                 </group>
               </group>
@@ -498,204 +556,223 @@ export default function ArticulatedHuman({
           );
         })}
 
-        {/* Upper Body / Torso */}
-        <group ref={torsoRef} position={[0, 0.08, 0]}>
-          <mesh position={[0, 0.23, 0]} material={upperMat} castShadow receiveShadow>
-            <boxGeometry args={[torsoW * 1.98, 0.44, 0.22]} />
-          </mesh>
-          <mesh position={[0, 0.44, 0]} rotation={[0, 0, Math.PI / 2]} material={upperMat} castShadow>
-            <capsuleGeometry args={[0.108, torsoW * 1.35, 6, 12]} />
-          </mesh>
+        {/* Sculpted Torso */}
+        <group ref={torsoRef} position={[0, 0.065, 0]}>
+          <mesh geometry={geos.torso} material={upperMat} castShadow receiveShadow scale={[torsoScaleX, 1, 1]} />
 
+          {/* Tailored Jacket Lapels & Shirt Placket */}
           {hasJacket ? (
             <>
-              <mesh position={[0, 0.32, 0.108]} material={mats.shirt}>
-                <boxGeometry args={[0.11, 0.26, 0.015]} />
+              <mesh position={[0, 0.34, 0.095]} rotation={[-0.12, 0, 0]} material={mats.shirt}>
+                <boxGeometry args={[0.088, 0.22, 0.012]} />
               </mesh>
-              <mesh position={[-0.072, 0.33, 0.116]} rotation={[0, 0, -0.18]} material={mats.jacket}>
-                <boxGeometry args={[0.058, 0.26, 0.018]} />
+              <mesh position={[-0.058, 0.34, 0.104]} rotation={[-0.1, 0.12, -0.22]} material={mats.jacket}>
+                <boxGeometry args={[0.046, 0.22, 0.014]} />
               </mesh>
-              <mesh position={[0.072, 0.33, 0.116]} rotation={[0, 0, 0.18]} material={mats.jacket}>
-                <boxGeometry args={[0.058, 0.26, 0.018]} />
+              <mesh position={[0.058, 0.34, 0.104]} rotation={[-0.1, -0.12, 0.22]} material={mats.jacket}>
+                <boxGeometry args={[0.046, 0.22, 0.014]} />
               </mesh>
               {hasTie && (
-                <mesh position={[0, 0.31, 0.121]} material={mats.tie}>
-                  <boxGeometry args={[0.036, 0.26, 0.012]} />
+                <mesh position={[0, 0.32, 0.107]} rotation={[-0.12, 0, 0]} material={mats.tie}>
+                  <boxGeometry args={[0.028, 0.23, 0.008]} />
                 </mesh>
               )}
             </>
           ) : (
             <>
-              <mesh position={[0, 0.23, 0.111]} material={mats.shirt}>
-                <boxGeometry args={[0.032, 0.42, 0.008]} />
+              {/* Subtle placket seam & buttons */}
+              <mesh position={[0, 0.26, 0.104]} rotation={[-0.05, 0, 0]} material={mats.shirt}>
+                <boxGeometry args={[0.024, 0.34, 0.006]} />
               </mesh>
-              {[0.08, 0.16, 0.24, 0.32, 0.39].map((by, i) => (
-                <mesh key={i} position={[0, by, 0.116]}>
-                  <cylinderGeometry args={[0.0055, 0.0055, 0.006, 8]} />
-                  <meshStandardMaterial color="#EEF2F6" roughness={0.3} />
+              {[0.14, 0.22, 0.3, 0.38].map((by, i) => (
+                <mesh key={i} position={[0, by, 0.11]} rotation={[Math.PI / 2, 0, 0]}>
+                  <cylinderGeometry args={[0.0045, 0.0045, 0.004, 10]} />
+                  <meshStandardMaterial color="#F2F4F7" roughness={0.28} />
                 </mesh>
               ))}
             </>
           )}
 
-          <mesh position={[0, 0.475, 0]} material={mats.shirt} castShadow>
-            <cylinderGeometry args={[0.072, 0.084, 0.055, 16]} />
+          {/* Tailored Spread Shirt Collar */}
+          <mesh position={[0, 0.485, -0.004]} material={mats.shirt} castShadow>
+            <cylinderGeometry args={[0.062, 0.072, 0.042, 20]} />
+          </mesh>
+          <mesh position={[-0.036, 0.48, 0.058]} rotation={[0.45, -0.35, -0.55]} material={mats.shirt}>
+            <boxGeometry args={[0.044, 0.032, 0.006]} />
+          </mesh>
+          <mesh position={[0.036, 0.48, 0.058]} rotation={[0.45, 0.35, 0.55]} material={mats.shirt}>
+            <boxGeometry args={[0.044, 0.032, 0.006]} />
           </mesh>
 
-          {/* Neck (with subtle nervous swallow mesh!) & Head */}
-          <group position={[0, 0.51, 0]}>
-            <mesh position={[0, 0.04, 0]} material={mats.skin} castShadow>
-              <cylinderGeometry args={[0.058, 0.064, 0.12, 14]} />
-            </mesh>
-            <mesh ref={throatRef} position={[0, 0.045, 0.052]} material={mats.skin}>
-              <sphereGeometry args={[0.018, 8, 8]} />
+          {/* Tapered Neck + Subtle Adam's Apple */}
+          <group position={[0, 0.5, 0]}>
+            <mesh geometry={geos.neck} material={mats.skin} castShadow />
+            <mesh ref={throatRef} position={[0, 0.045, 0.048]} material={mats.skin}>
+              <sphereGeometry args={[0.013, 8, 8]} />
             </mesh>
 
-            <group ref={headRef} position={[0, 0.165, 0.008]}>
-              <mesh material={mats.skin} castShadow receiveShadow scale={[0.92, 1.12, 0.98]}>
-                <sphereGeometry args={[0.106, 20, 18]} />
-              </mesh>
-              <mesh position={[0, -0.058, 0.022]} material={mats.skin} scale={[0.84, 0.72, 0.85]}>
-                <sphereGeometry args={[0.082, 14, 12]} />
-              </mesh>
-
-              {/* Dynamic Blush */}
-              <mesh position={[-0.048, -0.008, 0.078]} material={mats.blush}>
-                <sphereGeometry args={[0.028, 10, 10]} />
-              </mesh>
-              <mesh position={[0.048, -0.008, 0.078]} material={mats.blush}>
-                <sphereGeometry args={[0.028, 10, 10]} />
-              </mesh>
-
-              {/* Ears */}
-              <mesh position={[-0.098, 0, -0.005]} scale={[0.45, 1, 0.72]} material={mats.skin} castShadow>
-                <sphereGeometry args={[0.028, 10, 10]} />
-              </mesh>
-              <mesh position={[0.098, 0, -0.005]} scale={[0.45, 1, 0.72]} material={mats.skin} castShadow>
-                <sphereGeometry args={[0.028, 10, 10]} />
+            {/* Realistic 1:7.6 Proportioned Sculpted Head */}
+            <group ref={headRef} position={[0, 0.195, 0.01]}>
+              <mesh
+                geometry={geos.head}
+                material={mats.skin}
+                castShadow
+                receiveShadow
+                scale={[cheekScale, 1.0, 1.0]}
+              />
+              {/* Face preset subtle jaw shaping */}
+              <mesh
+                position={[0, -0.055, 0.018]}
+                material={mats.skin}
+                scale={[jawScale * 0.88, 0.68, 0.82]}
+              >
+                <sphereGeometry args={[0.074, 18, 14]} />
               </mesh>
 
-              {/* Nose */}
-              <mesh position={[0, -0.006, 0.098]} rotation={[0.25, 0, 0]} material={mats.skin} castShadow>
-                <capsuleGeometry args={[0.011, 0.032, 4, 8]} />
+              {/* Soft Cheek Blush */}
+              <mesh position={[-0.044, -0.012, 0.072]} material={mats.blush}><sphereGeometry args={[0.024, 10, 10]} /></mesh>
+              <mesh position={[0.044, -0.012, 0.072]} material={mats.blush}><sphereGeometry args={[0.024, 10, 10]} /></mesh>
+
+              {/* Contoured Ears */}
+              <mesh position={[-0.088 * cheekScale, -0.005, -0.005]} scale={[0.32, 0.88, 0.56]} material={mats.skin} castShadow>
+                <sphereGeometry args={[0.028, 12, 10]} />
               </mesh>
-              <mesh position={[0, -0.022, 0.108]} material={mats.skin}>
-                <sphereGeometry args={[0.0125, 8, 8]} />
+              <mesh position={[0.088 * cheekScale, -0.005, -0.005]} scale={[0.32, 0.88, 0.56]} material={mats.skin} castShadow>
+                <sphereGeometry args={[0.028, 12, 10]} />
               </mesh>
 
-              {/* Eyes with independent saccade iris/pupil refs */}
+              {/* Sculpted Nose Bridge & Tip */}
+              <group scale={[noseScale, noseScale, noseScale]}>
+                <mesh geometry={geos.nose} position={[0, -0.008, 0.094]} rotation={[-0.22, 0, 0]} material={mats.skin} castShadow />
+                <mesh position={[0, -0.025, 0.102]} material={mats.skin} scale={[1.15, 0.72, 0.9]}>
+                  <sphereGeometry args={[0.012, 10, 10]} />
+                </mesh>
+              </group>
+
+              {/* Subtle Realistic Almond Eyes (no giant cartoon orbs!) */}
               {[-1, 1].map((side) => (
-                <group key={side} position={[side * 0.034, 0.016, 0.089]}>
-                  <mesh material={mats.sclera}>
-                    <sphereGeometry args={[0.0145, 12, 12]} />
-                  </mesh>
+                <group key={side} position={[side * 0.031, 0.014, 0.083]} scale={[1.05, 0.7, 0.78]}>
+                  <mesh material={mats.sclera}><sphereGeometry args={[0.0125, 14, 12]} /></mesh>
                   <group ref={side < 0 ? irisLRef : irisRRef}>
-                    <mesh position={[0, 0, 0.0105]} material={mats.iris}>
-                      <sphereGeometry args={[0.0072, 10, 10]} />
-                    </mesh>
-                    <mesh position={[0, 0, 0.0138]} material={mats.pupil}>
-                      <sphereGeometry args={[0.0038, 8, 8]} />
-                    </mesh>
+                    <mesh position={[0, 0, 0.009]} material={mats.iris}><sphereGeometry args={[0.0068, 10, 10]} /></mesh>
+                    <mesh position={[0, 0, 0.012]} material={mats.pupil}><sphereGeometry args={[0.0036, 8, 8]} /></mesh>
                   </group>
+                  {/* Eyelash upper line */}
+                  <mesh position={[0, 0.009, 0.008]} material={mats.lash} scale={[1.05, 0.16, 0.45]}>
+                    <sphereGeometry args={[0.013, 10, 6]} />
+                  </mesh>
+                  {/* Blinking upper eyelid */}
                   <mesh
                     ref={side < 0 ? lidLRef : lidRRef}
-                    position={[0, 0.006, 0.009]}
-                    scale={[1.15, 0.05, 0.7]}
+                    position={[0, 0.007, 0.008]}
+                    scale={[1.1, 0.18, 0.7]}
                     material={mats.skin}
                   >
-                    <sphereGeometry args={[0.015, 10, 8]} />
+                    <sphereGeometry args={[0.013, 10, 8]} />
                   </mesh>
                 </group>
               ))}
 
-              {/* Expressive Brows & Lips */}
-              <mesh ref={browLRef} position={[-0.035, 0.036, 0.095]} material={mats.hair}>
-                <boxGeometry args={[0.034, 0.0075, 0.01]} />
+              {/* Natural Eyebrows */}
+              <mesh ref={browLRef} position={[-0.032, 0.032, 0.091]} material={mats.hair} rotation={[0, -0.18, 0]}>
+                <boxGeometry args={[0.03, 0.0055, 0.008]} />
               </mesh>
-              <mesh ref={browRRef} position={[0.035, 0.036, 0.095]} material={mats.hair}>
-                <boxGeometry args={[0.034, 0.0075, 0.01]} />
-              </mesh>
-              <mesh ref={mouthRef} position={[0, -0.052, 0.086]} material={mats.lip}>
-                <boxGeometry args={[0.038, 0.011, 0.014]} />
+              <mesh ref={browRRef} position={[0.032, 0.032, 0.091]} material={mats.hair} rotation={[0, 0.18, 0]}>
+                <boxGeometry args={[0.03, 0.0055, 0.008]} />
               </mesh>
 
+              {/* Natural Lips */}
+              <mesh ref={mouthRef} position={[0, -0.054, 0.082]} material={mats.lip} scale={[1, 1, 1]}>
+                <capsuleGeometry args={[0.0045, 0.026, 4, 8]} />
+              </mesh>
+
+              {/* Soft Stubble / Trimmed Beard */}
               {!female && facialHair !== 'clean' && (
                 <mesh
-                  position={[0, -0.064, 0.036]}
-                  scale={[0.88, facialHair === 'trimmed' ? 0.66 : 0.56, 0.78]}
+                  position={[0, -0.06, 0.026]}
+                  scale={[jawScale * 0.9, facialHair === 'trimmed' ? 0.65 : 0.56, 0.82]}
                   material={mats.beard}
                 >
-                  <sphereGeometry args={[0.076, 14, 12]} />
+                  <sphereGeometry args={[0.072, 16, 12]} />
                 </mesh>
               )}
 
+              {/* Slim Executive Glasses */}
               {glasses && (
-                <group position={[0, 0.016, 0.106]}>
-                  {[-0.034, 0.034].map((gx, i) => (
+                <group position={[0, 0.014, 0.1]}>
+                  {[-0.031, 0.031].map((gx, i) => (
                     <group key={i} position={[gx, 0, 0]}>
-                      <mesh material={mats.glassLens}><boxGeometry args={[0.046, 0.028, 0.004]} /></mesh>
-                      <mesh position={[0, 0.015, 0]} material={mats.glassesFrame}><boxGeometry args={[0.05, 0.004, 0.006]} /></mesh>
-                      <mesh position={[0, -0.015, 0]} material={mats.glassesFrame}><boxGeometry args={[0.05, 0.004, 0.006]} /></mesh>
-                      <mesh position={[-0.024, 0, 0]} material={mats.glassesFrame}><boxGeometry args={[0.004, 0.032, 0.006]} /></mesh>
-                      <mesh position={[0.024, 0, 0]} material={mats.glassesFrame}><boxGeometry args={[0.004, 0.032, 0.006]} /></mesh>
+                      <mesh material={mats.glassLens}><boxGeometry args={[0.04, 0.022, 0.003]} /></mesh>
+                      <mesh position={[0, 0.012, 0]} material={mats.glassesFrame}><boxGeometry args={[0.042, 0.003, 0.005]} /></mesh>
+                      <mesh position={[0, -0.012, 0]} material={mats.glassesFrame}><boxGeometry args={[0.042, 0.003, 0.005]} /></mesh>
+                      <mesh position={[-0.02, 0, 0]} material={mats.glassesFrame}><boxGeometry args={[0.003, 0.024, 0.005]} /></mesh>
+                      <mesh position={[0.02, 0, 0]} material={mats.glassesFrame}><boxGeometry args={[0.003, 0.024, 0.005]} /></mesh>
                     </group>
                   ))}
-                  <mesh position={[0, 0.005, 0]} material={mats.glassesFrame}><boxGeometry args={[0.022, 0.004, 0.006]} /></mesh>
-                  <mesh position={[-0.06, 0.004, -0.05]} rotation={[0, 0.08, 0]} material={mats.glassesFrame}><boxGeometry args={[0.004, 0.004, 0.1]} /></mesh>
-                  <mesh position={[0.06, 0.004, -0.05]} rotation={[0, -0.08, 0]} material={mats.glassesFrame}><boxGeometry args={[0.004, 0.004, 0.1]} /></mesh>
+                  <mesh position={[0, 0.004, 0]} material={mats.glassesFrame}><boxGeometry args={[0.02, 0.003, 0.005]} /></mesh>
+                  <mesh position={[-0.054, 0.003, -0.046]} rotation={[0, 0.08, 0]} material={mats.glassesFrame}><boxGeometry args={[0.003, 0.003, 0.095]} /></mesh>
+                  <mesh position={[0.054, 0.003, -0.046]} rotation={[0, -0.08, 0]} material={mats.glassesFrame}><boxGeometry args={[0.003, 0.003, 0.095]} /></mesh>
                 </group>
               )}
 
-              {/* Hair */}
-              <group position={[0, 0.038, -0.012]}>
-                <mesh material={mats.hair} castShadow scale={[0.98, 0.88, 1.04]}>
-                  <sphereGeometry args={[0.103, 18, 16, 0, Math.PI * 2, 0, Math.PI * 0.62]} />
+              {/* Layered Natural Hair Crown (replaces round helmet) */}
+              <group position={[0, 0.044, -0.014]}>
+                <mesh material={mats.hair} castShadow scale={[0.92 * cheekScale, 0.86, 1.05]}>
+                  <sphereGeometry args={[0.094, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
                 </mesh>
                 {hairStyle !== 'cropped' && (
-                  <mesh
-                    position={[hairStyle === 'slicked' ? 0.012 : 0, 0.072, 0.022]}
-                    rotation={[-0.18, 0, hairStyle === 'slicked' ? -0.15 : 0.06]}
-                    scale={[hairStyle === 'bob' ? 1.2 : 1.05, hairStyle === 'curly' ? 0.56 : 0.42, 0.95]}
-                    material={mats.hair}
-                    castShadow
-                  >
-                    <sphereGeometry args={[0.082, 14, 12]} />
-                  </mesh>
+                  <>
+                    <mesh
+                      position={[hairStyle === 'slicked' ? 0.012 : -0.005, 0.064, 0.022]}
+                      rotation={[-0.24, hairStyle === 'slicked' ? -0.18 : 0.08, hairStyle === 'slicked' ? -0.16 : 0.04]}
+                      scale={[hairStyle === 'bob' ? 1.15 : 1.0, hairStyle === 'curly' ? 0.5 : 0.34, 0.88]}
+                      material={mats.hair}
+                      castShadow
+                    >
+                      <sphereGeometry args={[0.072, 16, 12]} />
+                    </mesh>
+                    {/* Front side swept texture tuft */}
+                    <mesh
+                      position={[0.024, 0.056, 0.056]}
+                      rotation={[-0.4, 0.25, -0.25]}
+                      scale={[0.75, 0.25, 0.55]}
+                      material={mats.hair}
+                    >
+                      <sphereGeometry args={[0.048, 12, 10]} />
+                    </mesh>
+                  </>
                 )}
-                <mesh position={[0, -0.02, -0.05]} scale={[0.96, 0.9, 0.72]} material={mats.hair} castShadow>
-                  <sphereGeometry args={[0.086, 14, 12]} />
+                {/* Tapered back & nape */}
+                <mesh position={[0, -0.024, -0.052]} scale={[0.88 * cheekScale, 0.85, 0.62]} material={mats.hair} castShadow>
+                  <sphereGeometry args={[0.082, 16, 12]} />
                 </mesh>
                 {hairStyle === 'bob' && (
                   <>
-                    <mesh position={[-0.088, -0.075, -0.02]} material={mats.hair} castShadow><capsuleGeometry args={[0.038, 0.11, 5, 10]} /></mesh>
-                    <mesh position={[0.088, -0.075, -0.02]} material={mats.hair} castShadow><capsuleGeometry args={[0.038, 0.11, 5, 10]} /></mesh>
+                    <mesh position={[-0.082, -0.072, -0.02]} material={mats.hair} castShadow><capsuleGeometry args={[0.032, 0.11, 6, 12]} /></mesh>
+                    <mesh position={[0.082, -0.072, -0.02]} material={mats.hair} castShadow><capsuleGeometry args={[0.032, 0.11, 6, 12]} /></mesh>
                   </>
                 )}
                 {templeGrey && (
                   <>
-                    <mesh position={[-0.095, -0.022, 0.022]} scale={[0.25, 0.75, 0.8]} material={mats.grey}><sphereGeometry args={[0.036, 8, 8]} /></mesh>
-                    <mesh position={[0.095, -0.022, 0.022]} scale={[0.25, 0.75, 0.8]} material={mats.grey}><sphereGeometry args={[0.036, 8, 8]} /></mesh>
+                    <mesh position={[-0.085, -0.02, 0.022]} scale={[0.22, 0.72, 0.75]} material={mats.grey}><sphereGeometry args={[0.032, 8, 8]} /></mesh>
+                    <mesh position={[0.085, -0.02, 0.022]} scale={[0.22, 0.72, 0.75]} material={mats.grey}><sphereGeometry args={[0.032, 8, 8]} /></mesh>
                   </>
                 )}
               </group>
             </group>
           </group>
 
-          {/* Left Shoulder + Arm */}
-          <group position={[-shoulderW, 0.42, 0]} ref={shoulderLRef}>
+          {/* Left Sculpted Arm + Wristwatch */}
+          <group position={[-shoulderX, 0.41, 0]} ref={shoulderLRef}>
             <group ref={armLRef}>
-              <mesh position={[0, -0.145, 0]} material={upperMat} castShadow>
-                <capsuleGeometry args={[0.048, 0.21, 5, 10]} />
-              </mesh>
-              <group position={[0, -0.29, 0]} ref={foreLRef}>
-                <mesh position={[0, -0.135, 0]} material={upperMat} castShadow>
-                  <capsuleGeometry args={[0.041, 0.2, 5, 10]} />
-                </mesh>
+              <mesh geometry={geos.upperArm} material={upperMat} castShadow />
+              <group position={[0, -0.285, 0]} ref={foreLRef}>
+                <mesh geometry={geos.forearm} material={upperMat} castShadow />
                 {watch && (
-                  <group position={[0, -0.242, 0]}>
-                    <mesh material={mats.belt}><cylinderGeometry args={[0.042, 0.042, 0.022, 14]} /></mesh>
-                    <mesh position={[0, 0, 0.042]} rotation={[Math.PI / 2, 0, 0]} material={mats.metal}><cylinderGeometry args={[0.019, 0.019, 0.008, 14]} /></mesh>
-                    <mesh position={[0, 0, 0.0465]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.0155, 0.0155, 0.002, 14]} /><meshStandardMaterial color="#F4F5F7" roughness={0.2} /></mesh>
+                  <group position={[0, -0.235, 0]}>
+                    <mesh material={mats.belt}><cylinderGeometry args={[0.035, 0.035, 0.018, 16]} /></mesh>
+                    <mesh position={[0, 0, 0.035]} rotation={[Math.PI / 2, 0, 0]} material={mats.metal}><cylinderGeometry args={[0.016, 0.016, 0.007, 16]} /></mesh>
+                    <mesh position={[0, 0, 0.039]} rotation={[Math.PI / 2, 0, 0]} material={mats.dial}><cylinderGeometry args={[0.013, 0.013, 0.002, 16]} /></mesh>
                   </group>
                 )}
                 <group position={[0, -0.268, 0]} ref={handLRef}>{renderHand('l')}</group>
@@ -703,16 +780,12 @@ export default function ArticulatedHuman({
             </group>
           </group>
 
-          {/* Right Shoulder + Arm */}
-          <group position={[shoulderW, 0.42, 0]} ref={shoulderRRef}>
+          {/* Right Sculpted Arm */}
+          <group position={[shoulderX, 0.41, 0]} ref={shoulderRRef}>
             <group ref={armRRef}>
-              <mesh position={[0, -0.145, 0]} material={upperMat} castShadow>
-                <capsuleGeometry args={[0.048, 0.21, 5, 10]} />
-              </mesh>
-              <group position={[0, -0.29, 0]} ref={foreRRef}>
-                <mesh position={[0, -0.135, 0]} material={upperMat} castShadow>
-                  <capsuleGeometry args={[0.041, 0.2, 5, 10]} />
-                </mesh>
+              <mesh geometry={geos.upperArm} material={upperMat} castShadow />
+              <group position={[0, -0.285, 0]} ref={foreRRef}>
+                <mesh geometry={geos.forearm} material={upperMat} castShadow />
                 <group position={[0, -0.268, 0]} ref={handRRef}>{renderHand('r')}</group>
               </group>
             </group>
