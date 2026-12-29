@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+interview-from-hell/node_modules/
+
+# Build output (re-generated with npm run build)
+interview-from-hell/dist/
+
+# Local archive (keep repo clean)
+the-interview-from-hell.zip
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*

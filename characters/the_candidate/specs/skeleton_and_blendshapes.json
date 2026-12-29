@@ -1,0 +1,123 @@
+{
+  "skeleton_standard": "UE5_Manny_Humanoid_Compatible",
+  "bind_pose": "A-pose (symmetrical, arms 35-40 deg down for final rig, feet forward shoulder-width)",
+  "core_bones": [
+    "root", "pelvis",
+    "spine_01", "spine_02", "spine_03", "spine_04", "spine_05",
+    "neck_01", "neck_02", "head",
+    "clavicle_l", "upperarm_l", "upperarm_twist_01_l", "lowerarm_l", "lowerarm_twist_01_l", "hand_l",
+    "clavicle_r", "upperarm_r", "upperarm_twist_01_r", "lowerarm_r", "lowerarm_twist_01_r", "hand_r",
+    "thigh_l", "thigh_twist_01_l", "calf_l", "calf_twist_01_l", "foot_l", "ball_l",
+    "thigh_r", "thigh_twist_01_r", "calf_r", "calf_twist_01_r", "foot_r", "ball_r",
+    "eye_l", "eye_r", "jaw"
+  ],
+  "finger_bones_per_hand": [
+    "thumb_01", "thumb_02", "thumb_03",
+    "index_metacarpal", "index_01", "index_02", "index_03",
+    "middle_metacarpal", "middle_01", "middle_02", "middle_03",
+    "ring_metacarpal", "ring_01", "ring_02", "ring_03",
+    "pinky_metacarpal", "pinky_01", "pinky_02", "pinky_03"
+  ],
+  "attachment_sockets": [
+    { "name": "socket_head_scalp", "parent": "head", "purpose": "Interchangeable hair meshes/grooms" },
+    { "name": "socket_head_glasses", "parent": "head", "purpose": "Optional eyewear accessory" },
+    { "name": "socket_hand_l_wrist", "parent": "lowerarm_twist_01_l", "purpose": "Wristwatch accessory" },
+    { "name": "socket_hand_r_wrist", "parent": "lowerarm_twist_01_r", "purpose": "Optional bracelet/alternate watch" },
+    { "name": "socket_neck_tie", "parent": "spine_05", "purpose": "Optional necktie/bowtie attachment" }
+  ],
+  "blendshape_standard": "ARKit_52_Compatible",
+  "arkit_blendshapes": [
+    "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
+    "cheekPuff", "cheekSquintLeft", "cheekSquintRight",
+    "eyeBlinkLeft", "eyeBlinkRight", "eyeLookDownLeft", "eyeLookDownRight",
+    "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft", "eyeLookOutRight",
+    "eyeLookUpLeft", "eyeLookUpRight", "eyeSquintLeft", "eyeSquintRight",
+    "eyeWideLeft", "eyeWideRight",
+    "jawForward", "jawLeft", "jawOpen", "jawRight",
+    "mouthClose", "mouthDimpleLeft", "mouthDimpleRight", "mouthFrownLeft", "mouthFrownRight",
+    "mouthFunnel", "mouthLeft", "mouthLowerDownLeft", "mouthLowerDownRight",
+    "mouthPressLeft", "mouthPressRight", "mouthPucker", "mouthRight",
+    "mouthRollLower", "mouthRollUpper", "mouthShrugLower", "mouthShrugUpper",
+    "mouthSmileLeft", "mouthSmileRight", "mouthStretchLeft", "mouthStretchRight",
+    "mouthUpperUpLeft", "mouthUpperUpRight",
+    "noseSneerLeft", "noseSneerRight", "tongueOut"
+  ],
+  "interview_expression_presets": {
+    "neutral": {
+      "description": "Calm, attentive, composed interview baseline.",
+      "blendshapes": {},
+      "shader_params": { "BlushIntensity": 0.0, "SweatSheen": 0.0 }
+    },
+    "nervous": {
+      "description": "Anxious micro-tension: raised inner brows, tight lips pressed slightly, widened cautious eyes, subtle sweat sheen.",
+      "blendshapes": {
+        "browInnerUp": 0.72,
+        "browDownLeft": 0.25,
+        "browDownRight": 0.25,
+        "eyeWideLeft": 0.28,
+        "eyeWideRight": 0.28,
+        "eyeLookOutLeft": 0.15,
+        "mouthPressLeft": 0.55,
+        "mouthPressRight": 0.55,
+        "mouthStretchLeft": 0.32,
+        "mouthStretchRight": 0.32,
+        "mouthFrownLeft": 0.22,
+        "mouthFrownRight": 0.22,
+        "jawLeft": 0.08
+      },
+      "shader_params": { "BlushIntensity": 0.15, "SweatSheen": 0.35 }
+    },
+    "happy": {
+      "description": "Genuine warm Duchenne interview smile with subtle eye crinkles and natural teeth visibility.",
+      "blendshapes": {
+        "mouthSmileLeft": 0.78,
+        "mouthSmileRight": 0.78,
+        "cheekSquintLeft": 0.52,
+        "cheekSquintRight": 0.52,
+        "eyeSquintLeft": 0.42,
+        "eyeSquintRight": 0.42,
+        "mouthUpperUpLeft": 0.24,
+        "mouthUpperUpRight": 0.24,
+        "jawOpen": 0.16,
+        "browOuterUpLeft": 0.18,
+        "browOuterUpRight": 0.18
+      },
+      "shader_params": { "BlushIntensity": 0.10, "SweatSheen": 0.0 }
+    },
+    "embarrassed": {
+      "description": "Flushed awkward sheepish expression: averted downward gaze, raised inner brows, tight asymmetric half-smile, visible cheek blush.",
+      "blendshapes": {
+        "browInnerUp": 0.60,
+        "eyeLookDownLeft": 0.48,
+        "eyeLookDownRight": 0.48,
+        "eyeLookOutLeft": 0.35,
+        "eyeLookInRight": 0.35,
+        "eyeBlinkLeft": 0.22,
+        "eyeBlinkRight": 0.22,
+        "mouthSmileLeft": 0.32,
+        "mouthSmileRight": 0.20,
+        "mouthPressLeft": 0.45,
+        "mouthPressRight": 0.40,
+        "mouthShrugLower": 0.30,
+        "cheekSquintLeft": 0.25,
+        "cheekSquintRight": 0.25
+      },
+      "shader_params": { "BlushIntensity": 0.78, "SweatSheen": 0.22 }
+    },
+    "surprised": {
+      "description": "Genuine caught-off-guard reaction: high raised eyebrows, wide open eyes, slightly dropped jaw.",
+      "blendshapes": {
+        "browInnerUp": 0.85,
+        "browOuterUpLeft": 0.78,
+        "browOuterUpRight": 0.78,
+        "eyeWideLeft": 0.82,
+        "eyeWideRight": 0.82,
+        "jawOpen": 0.48,
+        "mouthFunnel": 0.22,
+        "mouthLowerDownLeft": 0.28,
+        "mouthLowerDownRight": 0.28
+      },
+      "shader_params": { "BlushIntensity": 0.05, "SweatSheen": 0.05 }
+    }
+  }
+}

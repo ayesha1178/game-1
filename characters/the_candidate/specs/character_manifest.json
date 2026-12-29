@@ -1,0 +1,158 @@
+{
+  "character_id": "the_candidate",
+  "display_name": "The Candidate",
+  "schema_version": "1.0.0",
+  "archetype": "human_male_young_adult",
+  "target_engines": [
+    "Unreal Engine 5.4+",
+    "Unity (Humanoid Rig)",
+    "Godot 4 / WebGL (glTF 2.0 / GLB)"
+  ],
+  "demographics": {
+    "age_approx": 23,
+    "sex": "male",
+    "height_cm": 178.0,
+    "build": "average_natural_lean",
+    "proportions": {
+      "head_to_body_ratio": 7.6,
+      "shoulder_width_cm": 44.5,
+      "arm_span_cm": 179.0,
+      "inseam_cm": 82.0,
+      "posture": "neutral_upright_interview"
+    }
+  },
+  "identity_lock": {
+    "anchor_front_apose": "../references/01_apose_front.jpg",
+    "anchor_closeup_neutral": "../references/05_facial_closeup_front.jpg",
+    "face_shape": "oval_slightly_rectangular",
+    "eyes": "hazel_brown_realistic_cornea_tearline",
+    "hair_color": "dark_brown_natural",
+    "hair_style": "short_textured_tapered_sides_4_5cm_top",
+    "skin_tone": "light_olive_neutral_with_subtle_stubble",
+    "facial_hair": "clean_shaven_faint_shadow"
+  },
+  "modular_slots": {
+    "body_base": {
+      "slot_id": "body_base",
+      "mesh": "SK_Candidate_Body",
+      "required": true,
+      "swappable": false,
+      "notes": "Shared deformation topology, UV-unwrapped UDIM-ready, vertex-order locked for garment masking and blendshape transfer."
+    },
+    "face_preset": {
+      "slot_id": "face_preset",
+      "default": "face_default_candidate_01",
+      "swappable": true,
+      "mechanism": "additive_blendshape_delta_plus_bone_offset",
+      "compatible_presets": [
+        "face_default_candidate_01",
+        "face_preset_template_02",
+        "face_preset_template_03"
+      ]
+    },
+    "eyes": {
+      "slot_id": "eyes",
+      "default_mesh": "SM_Candidate_Eyes",
+      "materials": ["M_Eye_Sclera_Iris", "M_Eye_Cornea_Tearline"],
+      "swappable": true
+    },
+    "mouth_interior": {
+      "slot_id": "mouth_interior",
+      "meshes": [
+        "SM_Candidate_Teeth_Upper",
+        "SM_Candidate_Teeth_Lower",
+        "SM_Candidate_Tongue",
+        "SM_Candidate_Gums"
+      ],
+      "swappable": false
+    },
+    "hair": {
+      "slot_id": "hair",
+      "default": "hair_short_textured_01",
+      "mesh": "SK_Candidate_Hair",
+      "eyebrows_mesh": "SK_Candidate_Brows",
+      "eyelashes_mesh": "SK_Candidate_Lashes",
+      "representation": "groom_alembic_lod0_haircards_lod1_to_lod3",
+      "swappable": true,
+      "attach_socket": "socket_head_scalp"
+    },
+    "skin_material": {
+      "slot_id": "skin_material",
+      "default": "M_Skin_Candidate_Default",
+      "swappable": true,
+      "sss_profile": "SSS_Human_Skin_Standard",
+      "supports_dynamic_blush_mask": true,
+      "notes": "Dynamic blush/sweat parameter drives Embarrassed and Nervous shaders at runtime."
+    },
+    "upper_garment": {
+      "slot_id": "upper_garment",
+      "default": "outfit_shirt_lightblue_formal",
+      "mesh": "SK_Candidate_Shirt",
+      "material": "M_Fabric_Cotton_LightBlue",
+      "body_mask_zone": "torso_upper_arms_forearms",
+      "swappable": true
+    },
+    "lower_garment": {
+      "slot_id": "lower_garment",
+      "default": "outfit_trousers_charcoal_formal",
+      "mesh": "SK_Candidate_Trousers",
+      "material": "M_Fabric_WoolBlend_Charcoal",
+      "body_mask_zone": "pelvis_thighs_calves",
+      "swappable": true
+    },
+    "footwear": {
+      "slot_id": "footwear",
+      "default": "outfit_shoes_brown_derby",
+      "mesh": "SK_Candidate_Shoes",
+      "material": "M_Leather_Derby_EspressoBrown",
+      "body_mask_zone": "feet",
+      "swappable": true
+    },
+    "belt": {
+      "slot_id": "belt",
+      "default": "acc_belt_brown_silver_buckle",
+      "mesh": "SK_Candidate_Belt",
+      "material": "M_Leather_Belt_Brown",
+      "swappable": true
+    },
+    "wristwatch": {
+      "slot_id": "wristwatch",
+      "default": "acc_watch_minimal_silver_brown_strap",
+      "mesh": "SM_Candidate_Watch",
+      "material": "M_Watch_Steel_Leather",
+      "attach_socket": "socket_hand_l_wrist",
+      "swappable": true
+    }
+  },
+  "reference_views": {
+    "01_apose_front": { "label": "Front full-body A-pose", "path": "../references/01_apose_front.jpg", "status": "generated" },
+    "02_apose_back": { "label": "Back full-body A-pose", "path": "../references/02_apose_back.jpg", "status": "generated_with_note", "note": "Palms slightly angled backward; refine to dorsal hand view in 3D sculpt/paint pass." },
+    "03_apose_left": { "label": "Left-side full-body A-pose", "path": "../references/03_apose_left.jpg", "status": "generated" },
+    "04_apose_right": { "label": "Right-side full-body A-pose", "path": "../references/04_apose_right.jpg", "status": "generated" },
+    "05_facial_closeup_front": { "label": "Front facial close-up", "path": "../references/05_facial_closeup_front.jpg", "status": "generated" },
+    "06_facial_profile_left": { "label": "Left facial profile", "path": "../references/06_facial_profile_left.jpg", "status": "generated_with_note", "note": "~78 deg near-profile angle; pair with 03_apose_left for pure 90 deg silhouette." },
+    "07_facial_profile_right": { "label": "Right facial profile", "path": "../references/07_facial_profile_right.jpg", "status": "generated" },
+    "08_expression_neutral": { "label": "Neutral facial expression", "path": "../references/08_expression_neutral.jpg", "status": "generated" },
+    "09_expression_nervous": { "label": "Nervous facial expression", "path": "../references/09_expression_nervous.jpg", "status": "generated" },
+    "10_expression_happy": { "label": "Happy facial expression", "path": "../references/10_expression_happy.jpg", "status": "generated" },
+    "11_expression_embarrassed": { "label": "Embarrassed facial expression", "path": "../references/11_expression_embarrassed.jpg", "status": "pending_image_quota" },
+    "12_expression_surprised": { "label": "Surprised facial expression", "path": "../references/12_expression_surprised.jpg", "status": "pending_image_quota" }
+  },
+  "export_settings": {
+    "format": "glTF 2.0 Binary (.glb)",
+    "coordinate_system": "Y-up, Right-Handed, -Z Forward (convert from UE Z-up on export)",
+    "units": "meters",
+    "include_skins": true,
+    "include_morph_targets": true,
+    "texture_resolution_hero": "4096x4096 (Head/Body/Shirt), 2048x2048 (Trousers/Shoes/Eyes), 1024x1024 (Watch/Teeth)",
+    "target_polycount_lod0": {
+      "body_head": 38000,
+      "eyes_teeth_tongue": 6500,
+      "hair_brows_lashes_cards": 18000,
+      "shirt": 14000,
+      "trousers": 10000,
+      "shoes_belt_watch": 8000,
+      "total_lod0_triangles": 94500
+    }
+  }
+}

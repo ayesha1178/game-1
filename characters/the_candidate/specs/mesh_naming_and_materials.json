@@ -1,0 +1,114 @@
+{
+  "naming_convention": {
+    "skeletal_mesh_prefix": "SK_",
+    "static_mesh_prefix": "SM_",
+    "material_prefix": "M_",
+    "material_instance_prefix": "MI_",
+    "texture_prefix": "T_",
+    "texture_suffixes": {
+      "base_color": "_BC",
+      "normal": "_N",
+      "orm_packed": "_ORM (R=AO, G=Roughness, B=Metallic)",
+      "roughness": "_R",
+      "specular": "_S",
+      "subsurface_thickness": "_SSS",
+      "micro_normal": "_MN",
+      "blush_mask": "_Blush",
+      "alpha_opacity": "_A",
+      "hair_flow_direction": "_Flow",
+      "hair_root_to_tip": "_ID"
+    }
+  },
+  "uv_udim_layout": {
+    "1001": "Head, Neck, Ears (4K hero density)",
+    "1002": "Torso, Arms, Shoulders (4K)",
+    "1003": "Hands, Fingers, Fingernails (2K)",
+    "1004": "Legs, Feet (2K)",
+    "1005": "Eyes, Cornea, Tearline, Eyelashes, Caruncle (2K)",
+    "1006": "Teeth, Gums, Tongue (1K)",
+    "1011": "Shirt (4K cotton weave, placket buttons, seams)",
+    "1012": "Trousers & Belt (4K wool-blend weave & belt leather)",
+    "1013": "Shoes (2K leather grain, sole, laces)",
+    "1014": "Watch (1K brushed steel, dial, leather strap)",
+    "1015": "Hair Cards / Scalp (2K strand alpha, root-tip, flow)"
+  },
+  "materials": [
+    {
+      "name": "M_Skin_Candidate_Head",
+      "shader_model": "SubsurfaceProfile",
+      "base_color_srgb": true,
+      "roughness_range": [0.32, 0.58],
+      "specular": 0.45,
+      "micro_normal_tiling": 24.0,
+      "dynamic_parameters": ["BlushIntensity (0..1)", "SweatSheen (0..1)", "SkinToneTint", "StubbleAmount"]
+    },
+    {
+      "name": "M_Skin_Candidate_Body",
+      "shader_model": "SubsurfaceProfile",
+      "base_color_srgb": true,
+      "roughness_range": [0.38, 0.62],
+      "specular": 0.42
+    },
+    {
+      "name": "M_Eye_Sclera_Iris",
+      "shader_model": "Eye",
+      "notes": "Parallax iris depth with hazel-brown iris texture, subtle sclera vascularity, ambient occlusion around eyelids."
+    },
+    {
+      "name": "M_Eye_Cornea_Tearline",
+      "shader_model": "ThinTranslucent",
+      "ior": 1.376,
+      "roughness": 0.02
+    },
+    {
+      "name": "M_Hair_Candidate_DarkBrown",
+      "shader_model": "Hair",
+      "melanin": 0.68,
+      "roughness": 0.34,
+      "anisotropy": 0.85,
+      "backlit_scattering": true
+    },
+    {
+      "name": "M_Teeth_Oral",
+      "shader_model": "SubsurfaceProfile",
+      "roughness": 0.14,
+      "specular": 0.55
+    },
+    {
+      "name": "M_Fabric_Cotton_LightBlue",
+      "shader_model": "Cloth",
+      "base_color_hex": "#A9C4DC",
+      "roughness_range": [0.78, 0.92],
+      "fuzz_color": "#CFE1F2",
+      "sheen_weight": 0.35
+    },
+    {
+      "name": "M_Fabric_WoolBlend_Charcoal",
+      "shader_model": "Cloth",
+      "base_color_hex": "#3C3E42",
+      "roughness_range": [0.80, 0.95],
+      "sheen_weight": 0.25
+    },
+    {
+      "name": "M_Leather_Derby_EspressoBrown",
+      "shader_model": "DefaultLit",
+      "base_color_hex": "#3E261B",
+      "roughness_range": [0.24, 0.42],
+      "clearcoat": 0.35
+    },
+    {
+      "name": "M_Leather_Belt_Brown",
+      "shader_model": "DefaultLit",
+      "base_color_hex": "#342018",
+      "roughness_range": [0.35, 0.52]
+    },
+    {
+      "name": "M_Watch_Steel_Leather",
+      "shader_model": "DefaultLit",
+      "case_metallic": 1.0,
+      "case_roughness": 0.22,
+      "crystal_ior": 1.52,
+      "strap_base_color_hex": "#3A241B"
+    }
+  ]
+}
