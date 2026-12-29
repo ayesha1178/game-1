@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DEFAULT_CUSTOMIZATION } from '../data/customization';
+import { DEFAULT_CUSTOMIZATION, sanitizeCustomization } from '../data/customization';
 import { STAGES } from '../data/stages';
 
 const loadJSON = (key, fallback) => {
@@ -28,7 +28,10 @@ const DEFAULT_SETTINGS = {
 
 export const useGameStore = create((set, get) => ({
   screen: 'menu', // menu | customize | levels | playing | paused | failed | stageClear | results
+  prevScreen: 'menu',
   stageIndex: 0,
+  badgeReady: false,
+  badgeScore: 90,
   stageResults: {},
   totalFailures: 0,
   timeLeft: 600,
@@ -53,14 +56,17 @@ export const useGameStore = create((set, get) => ({
     meera: 'neutral',
     daniel: 'writing',
   },
-  customization: loadJSON('tifh_customization_v1', DEFAULT_CUSTOMIZATION),
+  customization: sanitizeCustomization(loadJSON('tifh_customization_v1', DEFAULT_CUSTOMIZATION)),
   settings: loadJSON('tifh_settings_v1', DEFAULT_SETTINGS),
   resetToken: 0,
 
-  setScreen: (screen) => set({ screen }),
+  setScreen: (screen) => set((s) => ({ prevScreen: s.screen === 'settings' ? s.prevScreen : s.screen, screen })),
+
+  setBadgeReady: (badgeReady, badgeScore) =>
+    set((s) => ({ badgeReady, badgeScore: badgeScore ?? s.badgeScore })),
 
   updateCustomization: (patch) => {
-    const next = { ...get().customization, ...patch };
+    const next = sanitizeCustomization({ ...get().customization, ...patch });
     saveJSON('tifh_customization_v1', next);
     set({ customization: next });
   },
@@ -97,6 +103,8 @@ export const useGameStore = create((set, get) => ({
       dialogueLine: null,
       failureInfo: null,
       stageClearInfo: null,
+      badgeReady: false,
+      badgeScore: 90,
       spillState: { resumeWet: false, laptopWet: false, puddleRadius: 0 },
       doorState: { entranceOpen: 0, room403Open: 0, wrongDoorFlash: null },
       interviewerMood: { sharma: 'neutral', meera: 'neutral', daniel: 'writing' },
@@ -122,6 +130,8 @@ export const useGameStore = create((set, get) => ({
       dialogueLine: null,
       failureInfo: null,
       stageClearInfo: null,
+      badgeReady: false,
+      badgeScore: 90,
       interviewerMood: { sharma: 'neutral', meera: 'neutral', daniel: 'writing' },
       resetToken: get().resetToken + 1,
     });

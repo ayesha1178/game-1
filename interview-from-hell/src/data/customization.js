@@ -48,6 +48,14 @@ export const SHOE_COLORS = [
   { id: 'black', label: 'Polished Black', color: '#18181A' },
 ];
 
+export const EYE_COLORS = [
+  { id: 'hazel', label: 'Hazel Brown', color: '#5B3E28' },
+  { id: 'darkBrown', label: 'Dark Brown', color: '#2B1B12' },
+  { id: 'blue', label: 'Steel Blue', color: '#4B7496' },
+  { id: 'green', label: 'Green', color: '#4E7052' },
+  { id: 'grey', label: 'Slate Grey', color: '#69727A' },
+];
+
 export const DEFAULT_CUSTOMIZATION = {
   skinTone: 'lightOlive',
   hairStyle: 'textured',
@@ -58,8 +66,29 @@ export const DEFAULT_CUSTOMIZATION = {
   shoeColor: 'espresso',
   glasses: false,
   watch: true,
-  eyeColor: '#5B3E28',
+  eyeColor: 'hazel',
 };
 
 export const getColorById = (list, id, fallback = '#888888') =>
   list.find((x) => x.id === id)?.color ?? fallback;
+
+/**
+ * Validates any persisted customization object so stale/corrupt localStorage values
+ * never produce missing materials or invisible body parts.
+ */
+export function sanitizeCustomization(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const validId = (list, val, def) => (list.some((x) => x.id === val) ? val : def);
+  return {
+    skinTone: validId(SKIN_TONES, src.skinTone, DEFAULT_CUSTOMIZATION.skinTone),
+    hairStyle: validId(HAIR_STYLES, src.hairStyle, DEFAULT_CUSTOMIZATION.hairStyle),
+    hairColor: validId(HAIR_COLORS, src.hairColor, DEFAULT_CUSTOMIZATION.hairColor),
+    facialHair: validId(FACIAL_HAIR, src.facialHair, DEFAULT_CUSTOMIZATION.facialHair),
+    shirtColor: validId(SHIRT_COLORS, src.shirtColor, DEFAULT_CUSTOMIZATION.shirtColor),
+    trouserColor: validId(TROUSER_COLORS, src.trouserColor, DEFAULT_CUSTOMIZATION.trouserColor),
+    shoeColor: validId(SHOE_COLORS, src.shoeColor, DEFAULT_CUSTOMIZATION.shoeColor),
+    eyeColor: validId(EYE_COLORS, src.eyeColor, DEFAULT_CUSTOMIZATION.eyeColor),
+    glasses: Boolean(src.glasses),
+    watch: src.watch === undefined ? DEFAULT_CUSTOMIZATION.watch : Boolean(src.watch),
+  };
+}

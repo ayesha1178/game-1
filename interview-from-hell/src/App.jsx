@@ -44,14 +44,15 @@ export default function App() {
   const completeStage = useGameStore((s) => s.completeStage);
   const triggerFailure = useGameStore((s) => s.triggerFailure);
   const resetToken = useGameStore((s) => s.resetToken);
+  const badgeReady = useGameStore((s) => s.badgeReady);
+  const badgeScore = useGameStore((s) => s.badgeScore);
+  const setBadgeReady = useGameStore((s) => s.setBadgeReady);
   const [sigOpen, setSigOpen] = useState(false);
-  const [badgeReady, setBadgeReady] = useState(false);
-  const [badgeScore, setBadgeScore] = useState(90);
 
+  // Only clear signature dialog on stage reset/change (preserving badgeReady across Pause/Resume!)
   useEffect(() => {
     setSigOpen(false);
-    setBadgeReady(false);
-  }, [resetToken, stageIndex, screen]);
+  }, [resetToken, stageIndex]);
 
   return (
     <div className="app-shell">
@@ -90,8 +91,7 @@ export default function App() {
         <SignaturePadOverlay
           onComplete={(score) => {
             setSigOpen(false);
-            setBadgeScore(score);
-            setBadgeReady(true);
+            setBadgeReady(true, score);
             audio.paperRustle();
           }}
           onFail={(title, detail) => {

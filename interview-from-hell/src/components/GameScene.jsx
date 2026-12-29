@@ -9,6 +9,7 @@ import { useGameStore } from '../systems/useGameStore';
 import { audio } from '../systems/AudioManager';
 import { getResumeTexture } from '../systems/ProceduralTextures';
 import {
+  EYE_COLORS,
   HAIR_COLORS,
   SHIRT_COLORS,
   SHOE_COLORS,
@@ -16,6 +17,7 @@ import {
   TROUSER_COLORS,
   getColorById,
 } from '../data/customization';
+import { checkInteractionReach, resolvePlayerCollisions } from '../physics/worldColliders';
 
 /** Interactive water droplet spill particles */
 function SpillParticles({ active, origin = [0.22, 0.92, 0.25] }) {
@@ -59,9 +61,9 @@ function SpillParticles({ active, origin = [0.22, 0.92, 0.25] }) {
 }
 
 /** Patrolling background employee with smooth turning and stride-coupled gait */
-function CorridorEmployee() {
+function CorridorEmployee({ empPosRef }) {
   const empRef = useRef({
-    x: 0, z: 8.2, yaw: Math.PI / 2, walkSpeed: 1.05, turnRate: 0, sitAmount: 0,
+    x: 0, z: 8.2, yaw: -Math.PI / 2, walkSpeed: 1.05, turnRate: 0, sitAmount: 0,
     pose: 'idle', mood: 'neutral', stress: 0, armR: null, armL: null, headLook: [0, 0], gripR: 0.15, gripL: 0.15,
   });
   useFrame(({ clock }, rawDelta) => {
@@ -79,6 +81,7 @@ function CorridorEmployee() {
     m.turnRate = (m.yaw - prevYaw) / Math.max(0.001, dt);
     m.x = x;
     m.walkSpeed = Math.abs(vx);
+    if (empPosRef) { empPosRef.current.x = x; empPosRef.current.z = 8.2; }
   });
   return (
     <SmartCharacter
@@ -181,6 +184,29 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
   const camLookPos = useRef(new THREE.Vector3());
   const camLookMatrix = useRef(new THREE.Matrix4());
   const camLookTarget = useRef(new THREE.Vector3());
+  const empPosRef = useRef({ x: 0, z: 8.2 });
+  const callbacksRef = useRef({ onOpenSignature, onPickupBadge });
+  const lastPromptRef = useRef('');
+  const meterTimerRef = useRef(0);
+  callbacksRef.current = { onOpenSignature, onPickupBadge };
+
+  const emitPrompt = (text) => {
+    if (lastPromptRef.current !== text) {
+      lastPromptRef.current = text;
+      setActivePrompt(text);
+    }
+  };
+  const emitMeter = (meter, force = false) => {
+    if (force || !meter) {
+      setInteractionMeter(meter);
+      meterTimerRef.current = 0;
+      return;
+    }
+    if (meterTimerRef.current >= 0.06) {
+      setInteractionMeter(meter);
+      meterTimerRef.current = 0;
+    }
+  };
   const fpHandsStateRef = useRef({ mouseX: 0, mouseY: 0, grip: 0, glassLift: 0, glassTilt: 0, walkSpeed: 0, walkPhase: 0, resumeX: 0, resumeZ: 0 });
   const [renderPose, setRenderPose] = useState({
     pos: [0, 0, 17.5],
@@ -238,6 +264,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
 
     setSpillState({ resumeWet: false, laptopWet: false, puddleRadius: 0 });
     setDoorState({ entranceOpen: 0, room403Open: stageIndex >= 3 ? 1 : 0 });
+    lastPromptRef.current = '';
     setInteractionMeter(null);
     setDialogueLine(null);
 
@@ -266,8 +293,11 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
       }
       if (code === 'KeyQ') useGameStore.getState().setArmMode('left');
       if (code === 'KeyE') useGameStore.getState().setArmMode('right');
-      if (code === 'KeyR' && useGameStore.getState().screen === 'playing') {
-        useGameStore.getState().restartCurrentStage();
+      if (code === 'KeyR') {
+        const sc = useGameStore.getState().screen;
+        if (sc === 'playing' || sc === 'failed') {
+          useGameStore.getState().restartCurrentStage();
+        }
       }
       if (code === 'Escape') {
         const sc = useGameStore.getState().screen;
@@ -333,51 +363,71 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
     if (s.screen !== 'playing') return;
     const p = pRef.current;
 
-    // Stage 1: Glass entrance door
+    // Stage 1: Glass entrance door (with real spatial reachability check!)
     if (s.stageIndex === 0) {
-      if (p.z < 18.0 && p.z > 15.8) {
-        const tryingLeft = p.x < -0.25 || (Math.abs(p.x) <= 0.25 && p.mouseX < -0.1);
-        if (tryingLeft) {
-          p.pullCount += 1;
-          audio.doorRattle();
-          adjustStats({ stressDelta: 10, confidenceDelta: -5 });
-          setDialogueLine({ speaker: 'Receptionist', text: '“That side is fixed. Push the right one.”' });
-          if (p.pullCount >= 3) {
-            audio.failBoom();
-            triggerFailure('You pulled a fixed PUSH door three times.', 'The receptionist silently watched your entire struggle through crystal-clear glass.');
-          }
-        } else {
-          audio.doorPush();
-          setDoorState({ entranceOpen: 1 });
-          setActivePrompt('Door opened! Walk through into the lobby.');
+      const tryingLeft = p.x < -0.15 || (Math.abs(p.x) <= 0.15 && p.mouseX < -0.15);
+      const targetKey = tryingLeft ? 'entrance_door_left' : 'entrance_door_right';
+      const reach = checkInteractionReach(p.x, p.z, targetKey, s.doorState);
+      if (!reach.reachable) {
+        emitPrompt(reach.reason || 'Move closer to the door handle');
+        return;
+      }
+      if (tryingLeft) {
+        p.pullCount += 1;
+        audio.doorRattle();
+        adjustStats({ stressDelta: 10, confidenceDelta: -5 });
+        setDialogueLine({ speaker: 'Receptionist', text: '“That side is fixed. Push the right one.”' });
+        if (p.pullCount >= 3) {
+          audio.failBoom();
+          triggerFailure('You pulled a fixed PUSH door three times.', 'The receptionist silently watched your entire struggle through crystal-clear glass.');
         }
+      } else {
+        if (s.doorState.entranceOpen >= 0.5) return; // Already open
+        audio.doorPush();
+        setDoorState({ entranceOpen: 1 });
+        emitPrompt('Door opened! Walk through into the lobby.');
       }
     }
 
-    // Stage 2: Reception Sign-In & Badge Pickup (2-step tactile flow!)
+    // Stage 2: Reception Sign-In & Badge Pickup (reads fresh store state — fixes stale closure!)
     if (s.stageIndex === 1) {
-      if (badgeReady) {
+      if (s.badgeReady) {
+        const reach = checkInteractionReach(p.x, p.z, 'visitor_badge', s.doorState);
+        if (!reach.reachable) {
+          emitPrompt(`Move closer to the Visitor Badge (${reach.distance.toFixed(1)}m)`);
+          return;
+        }
         audio.successChime();
-        onPickupBadge?.();
-      } else if (p.z < 14.8) {
+        callbacksRef.current.onPickupBadge?.();
+      } else {
+        const reach = checkInteractionReach(p.x, p.z, 'reception_tablet', s.doorState);
+        if (!reach.reachable) {
+          emitPrompt(`Move closer to the Sign-In Tablet (${reach.distance.toFixed(1)}m)`);
+          return;
+        }
         audio.uiClick();
-        onOpenSignature?.();
+        callbacksRef.current.onOpenSignature?.();
       }
     }
 
-    // Stage 3: Corridor Doors
+    // Stage 3: Corridor Doors (strict spatial reachability!)
     if (s.stageIndex === 2) {
-      if (p.x < -3.0 && Math.abs(p.z - 6.2) < 1.6) {
+      const r401 = checkInteractionReach(p.x, p.z, 'door_401', s.doorState);
+      const r402 = checkInteractionReach(p.x, p.z, 'door_402', s.doorState);
+      const r403 = checkInteractionReach(p.x, p.z, 'door_403', s.doorState);
+      if (r401.reachable) {
         audio.failBoom();
         triggerFailure('You barged into the CEO’s Q4 earnings call.', 'Twelve board members turned in unison. Nobody invited you back.');
-      } else if (p.x < -3.0 && Math.abs(p.z - 9.2) < 1.6) {
+      } else if (r402.reachable) {
         audio.failBoom();
         triggerFailure('Wrong meeting room.', 'HR Operations was mid-layoff review. It got very quiet.');
-      } else if (Math.abs(p.x) < 1.3 && p.z < 5.0) {
+      } else if (r403.reachable) {
         audio.doorPush();
         setDoorState({ room403Open: 1 });
         audio.successChime();
         completeStage(92, 'Found Room 403 without disturbing a single VP.');
+      } else {
+        emitPrompt('Move closer to a room door handle');
       }
     }
 
@@ -424,13 +474,18 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
       }
     }
 
-    // Stage 9: Elevator Call button
-    if (s.stageIndex === 8 && p.x > 3.2 && Math.abs(p.z - 7.4) < 1.8) {
-      audio.elevatorDing();
-      p.elevatorOpen = 1;
-      setTimeout(() => {
-        completeStage(94, 'Clean exit! Didn’t even hit the clear glass wall.');
-      }, 650);
+    // Stage 9: Elevator Call button (strict reach check!)
+    if (s.stageIndex === 8) {
+      const callReach = checkInteractionReach(p.x, p.z, 'elevator_call', s.doorState);
+      if (callReach.reachable) {
+        audio.elevatorDing();
+        p.elevatorOpen = 1;
+        setTimeout(() => {
+          completeStage(94, 'Clean exit! Didn’t even hit the clear glass wall.');
+        }, 650);
+      } else if (p.standingDone) {
+        emitPrompt(`Move closer to the gold Elevator CALL button (${callReach.distance.toFixed(1)}m)`);
+      }
     }
   };
 
@@ -477,18 +532,30 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
     }
 
     if (s.screen === 'customize') {
+      // Open marble aisle in front of the conference table (ZERO table clipping!)
       camera.position.set(
-        Math.sin(t * 0.35) * 0.9,
-        1.35,
-        1.95
+        0.25 + Math.sin(t * 0.32) * 0.72,
+        1.24,
+        4.85
       );
-      camera.lookAt(-0.55, 1.08, 0);
+      camera.lookAt(-0.42, 0.98, 2.55);
+      const pm = playerMotionRef.current;
+      pm.x = 0.25;
+      pm.z = 2.55;
+      pm.yaw = -Math.PI + 0.12 + Math.sin(t * 0.28) * 0.22;
+      pm.walkSpeed = 0;
+      pm.turnRate = 0;
+      pm.sitAmount = 0;
+      pm.pose = 'idle';
+      pm.mood = 'confident';
+      pm.stress = 10;
       return;
     }
 
     // 2. Active Playing Logic
     if (s.screen === 'playing') {
       tickTimer(dt);
+      meterTimerRef.current += dt;
 
       // Mr. Sharma occasionally checks his watch impatiently
       p.watchTimer -= dt;
@@ -540,33 +607,44 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
         const nx = p.x + p.vx * dt;
         const nz = p.z + p.vz * dt;
 
-        // Basic room boundary clamps
-        let clampedX = THREE.MathUtils.clamp(nx, -4.8, 4.8);
-        let clampedZ = THREE.MathUtils.clamp(nz, 1.0, 18.6);
+        // Real capsule-vs-world collision resolution (walls, glass, doors, tables, counters, sofas, chairs, plants, NPCs)
+        const resolved = resolvePlayerCollisions(nx, nz, {
+          entranceOpen: s.doorState.entranceOpen,
+          room403Open: s.doorState.room403Open,
+          includeCandidateChairBack: s.stageIndex !== 4 || p.sitAmount < 0.2,
+          employeePos: empPosRef.current,
+        });
 
-        // STAGE 1: Glass entrance collision & walk-through
-        if (s.stageIndex === 0) {
-          if (clampedZ < 16.25 && s.doorState.entranceOpen < 0.5) {
-            audio.glassBonk();
-            triggerFailure('You walked straight into the glass.', 'Leave a forehead print next time so HR knows you arrived.');
-            return;
-          }
-          if (clampedZ < 14.7 && s.doorState.entranceOpen > 0.5) {
-            audio.successChime();
-            completeStage(93, 'Clean push-door entry. Zero glass prints.');
-            return;
-          }
+        // STAGE 1: Glass bonk triggered ONLY by actually hitting the closed entrance glass/door!
+        if (
+          s.stageIndex === 0 &&
+          actualSpeed > 1.2 &&
+          resolved.hits.some((h) => h.id === 'door_entrance_right_closed' || h.id === 'door_entrance_fixed_left')
+        ) {
+          audio.glassBonk();
+          triggerFailure('You walked straight into the glass.', 'Leave a forehead print next time so HR knows you arrived.');
+          return;
+        }
+        // STAGE 1: Walk cleanly through opened right glass door
+        if (s.stageIndex === 0 && resolved.z < 14.8 && s.doorState.entranceOpen >= 0.5) {
+          audio.successChime();
+          completeStage(93, 'Clean push-door entry. Zero glass prints.');
+          return;
         }
 
-        // STAGE 9: Clear glass wall trap right before elevator lobby (x 2.6..5.2, z 5.6)!
-        if (s.stageIndex === 8 && clampedX > 2.55 && Math.abs(clampedZ - 5.6) < 0.42 && p.z > 5.8) {
+        // STAGE 9: Clear glass wall trap triggered ONLY by physically walking into glass_elevator_trap!
+        if (
+          s.stageIndex === 8 &&
+          actualSpeed > 1.1 &&
+          resolved.hits.some((h) => h.id === 'glass_elevator_trap')
+        ) {
           audio.glassBonk();
           triggerFailure('You strode out with supreme confidence into a clear glass wall.', 'Mr. Sharma, Ms. Meera, and Mr. Daniel all heard the thud.');
           return;
         }
 
-        p.x = clampedX;
-        p.z = clampedZ;
+        p.x = resolved.x;
+        p.z = resolved.z;
         p.walkSpeed = actualSpeed;
         const strideLen = 0.72 + Math.min(0.4, actualSpeed * 0.15);
         p.walkPhase += (actualSpeed / strideLen) * Math.PI * dt;
@@ -581,41 +659,43 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
         p.vz = 0;
       }
 
-      // STAGE-SPECIFIC LIVE UPDATES
+      // STAGE-SPECIFIC LIVE UPDATES (throttled via emitPrompt / emitMeter — zero 60Hz HUD churn!)
       if (s.stageIndex === 0) {
-        if (p.z < 17.5 && p.x >= 0) setActivePrompt('Click LMB on the RIGHT door handle to PUSH');
-        else if (p.z < 17.5 && p.x < 0) setActivePrompt('Careful: LEFT door is fixed!');
-        else setActivePrompt('Walk forward to the glass entrance');
+        const rd = checkInteractionReach(p.x, p.z, 'entrance_door_right', s.doorState);
+        if (s.doorState.entranceOpen >= 0.5) emitPrompt('Door open! Walk through into the lobby.');
+        else if (rd.reachable && p.x >= -0.15) emitPrompt('Click LMB on the RIGHT door handle to PUSH');
+        else if (rd.reachable && p.x < -0.15) emitPrompt('Careful: LEFT door is fixed!');
+        else emitPrompt('Walk forward to the glass entrance');
       }
 
       if (s.stageIndex === 1) {
-        setActivePrompt(
-          badgeReady
-            ? 'Click LMB to pick up your glowing gold Visitor Badge!'
-            : p.z < 14.8
-            ? 'Click LMB to open Visitor Sign-In Tablet'
-            : 'Walk up to the marble reception counter'
-        );
+        if (s.badgeReady) {
+          const rb = checkInteractionReach(p.x, p.z, 'visitor_badge', s.doorState);
+          emitPrompt(rb.reachable ? 'Click LMB to pick up your gold Visitor Badge!' : 'Move closer to the Visitor Badge');
+        } else {
+          const rt = checkInteractionReach(p.x, p.z, 'reception_tablet', s.doorState);
+          emitPrompt(rt.reachable ? 'Click LMB to open Visitor Sign-In Tablet' : 'Walk up to the marble reception counter');
+        }
       }
 
       if (s.stageIndex === 2) {
-        if (p.x < -3.0 && Math.abs(p.z - 6.2) < 1.8) setActivePrompt('LMB — Open Room 401 (CEO Suite?)');
-        else if (p.x < -3.0 && Math.abs(p.z - 9.2) < 1.8) setActivePrompt('LMB — Open Room 402 (HR Ops?)');
-        else if (Math.abs(p.x) < 1.4 && p.z < 5.4) setActivePrompt('LMB — Open Room 403 (Interview Room)');
-        else setActivePrompt('Check room signs carefully & walk to Room 403');
+        if (checkInteractionReach(p.x, p.z, 'door_401', s.doorState).reachable) emitPrompt('LMB — Open Room 401 (CEO Suite?)');
+        else if (checkInteractionReach(p.x, p.z, 'door_402', s.doorState).reachable) emitPrompt('LMB — Open Room 402 (HR Ops?)');
+        else if (checkInteractionReach(p.x, p.z, 'door_403', s.doorState).reachable) emitPrompt('LMB — Open Room 403 (Interview Room)');
+        else emitPrompt('Check room signs carefully & walk to Room 403');
       }
 
       // STAGE 4: Handshake live timer
       if (s.stageIndex === 3 && !p.shakeDone) {
         if (p.handshakeActive) {
           p.handshakeHold += dt;
-          setInteractionMeter({
+          emitMeter({
             label: `HOLDING HAND: ${p.handshakeHold.toFixed(1)}s — RELEASE IN GOLD WINDOW`,
             value: Math.min(1, p.handshakeHold / 3.4),
             sweetMin: 1.2 / 3.4,
             sweetMax: 3.0 / 3.4,
           });
-          setActivePrompt('Release LMB inside the gold sweet spot (1.2s–3.0s)');
+          emitPrompt('Release LMB inside the gold sweet spot (1.2s–3.0s)');
           if (p.handshakeHold > 3.8) {
             p.handshakeActive = false;
             audio.failBoom();
@@ -623,7 +703,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
           }
         } else {
           const aimed = Math.hypot(p.mouseX + 0.05, p.mouseY - 0.05) < 0.36;
-          setActivePrompt(aimed ? 'HOLD LMB to Shake Hands!' : 'Aim Mouse at Mr. Sharma’s extended hand (Avoid Slap!)');
+          emitPrompt(aimed ? 'HOLD LMB to Shake Hands!' : 'Aim Mouse at Mr. Sharma’s extended hand (Avoid Slap!)');
         }
       }
 
@@ -631,15 +711,15 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
       if (s.stageIndex === 4) {
         const distChair = Math.hypot(p.x - 0, p.z - 1.38);
         const angleErr = Math.abs(Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)));
-        const aligned = distChair < 0.42 && angleErr < 0.48;
-        setActivePrompt(
+        const aligned = distChair < 0.56 && angleErr < 0.55;
+        emitPrompt(
           aligned
             ? 'ALIGNED! Hold SPACE to lower yourself slowly onto the chair'
             : `Align over gold ring (${distChair.toFixed(2)}m) · Q/E face interviewers`
         );
         if (p.keys['Space']) {
           p.sitAmount = Math.min(1, p.sitAmount + dt * 1.1);
-          setInteractionMeter({
+          emitMeter({
             label: 'LOWERING ONTO CHAIR…',
             value: p.sitAmount,
             sweetMin: 0.78,
@@ -651,7 +731,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
               audio.failBoom();
               p.chairFallen = true;
               triggerFailure(
-                distChair >= 0.42 ? 'You missed the chair completely.' : 'You sat sideways and launched off the swivel chair.',
+                distChair >= 0.56 ? 'You missed the chair completely.' : 'You sat sideways and launched off the swivel chair.',
                 'All three interviewers stared in total silence for four full seconds.',
                 'falling'
               );
@@ -659,12 +739,12 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
             }
             audio.chairSqueak();
             audio.successChime();
-            const score = Math.round(98 - distChair * 45 - angleErr * 28);
+            const score = Math.round(98 - distChair * 35 - angleErr * 25);
             completeStage(score, 'Actually sat on a chair like a functioning adult.');
           }
         } else {
           p.sitAmount = Math.max(0, p.sitAmount - dt * 1.8);
-          setInteractionMeter(null);
+          emitMeter(null);
         }
       }
 
@@ -675,7 +755,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
           p.resumeZ = THREE.MathUtils.clamp(0.48 + p.mouseY * 0.62, -0.25, 0.58);
           if (p.keys['KeyQ']) p.resumeRot += dt * 1.5;
           if (p.keys['KeyE']) p.resumeRot -= dt * 1.5;
-          setActivePrompt('Move Mouse to Gold Tray · Q/E Rotate Straight · LMB Place');
+          emitPrompt('Move Mouse to Gold Tray · Q/E Rotate Straight · LMB Place');
           // Water jug collision!
           if (Math.hypot(p.resumeX - (-0.42), p.resumeZ - (-0.08)) < 0.22) {
             audio.waterSplash();
@@ -694,7 +774,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
             return;
           }
         } else {
-          setActivePrompt('Click LMB to grab your printed resume');
+          emitPrompt('Click LMB to grab your printed resume');
         }
       }
 
@@ -702,13 +782,12 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
       if (s.stageIndex === 6) {
         if (p.mouseDown) {
           p.glassLift = Math.min(1, p.glassLift + dt * 1.9);
-          // Tilt controlled by vertical mouse OR W/S
           let targetTilt = THREE.MathUtils.clamp((0.35 - p.mouseY) * 0.72, 0, 1.05);
           if (p.keys['KeyW']) targetTilt = Math.min(1.05, p.glassTilt + dt * 0.85);
           if (p.keys['KeyS']) targetTilt = Math.max(0, p.glassTilt - dt * 0.85);
           p.glassTilt = THREE.MathUtils.lerp(p.glassTilt, targetTilt, dt * 6);
 
-          setInteractionMeter({
+          emitMeter({
             label: `GLASS TILT (${Math.round(p.glassTilt * 100)}%) — DRINK IN GOLD ZONE`,
             value: p.glassTilt,
             sweetMin: 0.38,
@@ -726,7 +805,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
             p.sipProgress = Math.min(1, p.sipProgress + dt * 0.55);
             if (Math.random() < dt * 2.5) audio.waterSip();
           }
-          setActivePrompt(
+          emitPrompt(
             p.sipProgress >= 1
               ? 'Hydrated! Release LMB to set glass down cleanly!'
               : `Drinking… ${Math.round(p.sipProgress * 100)}% (Keep tilt inside gold zone!)`
@@ -740,25 +819,26 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
             completeStage(95, 'Graceful, bone-dry hydration.');
             return;
           }
-          setInteractionMeter(null);
-          setActivePrompt('HOLD LMB to lift glass · Tilt gently with Mouse or W/S to drink');
+          emitMeter(null);
+          emitPrompt('HOLD LMB to lift glass · Tilt gently with Mouse or W/S to drink');
         }
       }
 
       // STAGE 9: Stand up & Exit
       if (s.stageIndex === 8) {
         if (!p.standingDone) {
-          setActivePrompt('Press SPACE to stand up cleanly from your chair');
+          emitPrompt('Press SPACE to stand up cleanly from your chair');
           if (p.keys['Space']) {
             p.standingDone = true;
             p.sitAmount = 0;
+            p.z = 1.18; // Step cleanly forward into front aisle clear of chair backrest
             audio.chairSqueak();
             setDialogueLine({ speaker: 'Elevator', text: 'Go through Door 403 → Right down the corridor to the Elevator.' });
           }
-        } else if (p.x > 3.1 && Math.abs(p.z - 7.4) < 2.2) {
-          setActivePrompt('Click LMB to press the gold Elevator CALL button!');
+        } else if (checkInteractionReach(p.x, p.z, 'elevator_call', s.doorState).reachable) {
+          emitPrompt('Click LMB to press the gold Elevator CALL button!');
         } else {
-          setActivePrompt('Walk out Door 403 → Turn RIGHT to the Elevator (Watch for clear glass!)');
+          emitPrompt('Walk out Door 403 → Turn RIGHT to the Elevator (Watch for clear glass!)');
         }
       }
     }
@@ -886,9 +966,10 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
     });
   });
 
-  // Resolve candidate customization hex colors
+  // Resolve candidate customization hex colors (using sanitized preset IDs!)
   const cSkin = getColorById(SKIN_TONES, customization.skinTone);
   const cHair = getColorById(HAIR_COLORS, customization.hairColor);
+  const cEye = getColorById(EYE_COLORS, customization.eyeColor);
   const cShirt = getColorById(SHIRT_COLORS, customization.shirtColor);
   const cTrousers = getColorById(TROUSER_COLORS, customization.trouserColor);
   const cShoes = getColorById(SHOE_COLORS, customization.shoeColor);
@@ -938,7 +1019,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
       />
 
       {/* Patrolling Background Employee in the Corridor */}
-      <CorridorEmployee />
+      <CorridorEmployee empPosRef={empPosRef} />
 
       {/* Stage 4 Glowing 3D Handshake Target Ring on Mr. Sharma's extended palm */}
       {screen === 'playing' && stageIndex === 3 && (
@@ -1009,7 +1090,7 @@ export default function GameScene({ onOpenSignature, badgeReady = false, onPicku
             hairColor={cHair}
             hairStyle={customization.hairStyle}
             facialHair={customization.facialHair}
-            eyeColor={customization.eyeColor}
+            eyeColor={cEye}
             shirtColor={cShirt}
             trouserColor={cTrousers}
             shoeColor={cShoes}

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { damp } from '../characters/humanMotion';
@@ -30,7 +30,18 @@ export default function FirstPersonHands({
     leather: new THREE.MeshStandardMaterial({ color: '#2E1E16', roughness: 0.42 }),
     steel: new THREE.MeshStandardMaterial({ color: '#C6CCD4', metalness: 0.9, roughness: 0.22 }),
     dial: new THREE.MeshStandardMaterial({ color: '#F3F4F6', roughness: 0.22 }),
-  }), [skinColor, shirtColor]);
+  }), []);
+
+  useEffect(() => {
+    mats.skin.color.set(skinColor);
+    mats.shirt.color.set(shirtColor);
+  }, [mats, skinColor, shirtColor]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(mats).forEach((m) => m?.dispose?.());
+    };
+  }, [mats]);
 
   useFrame(({ clock }, rawDelta) => {
     if (!rootRef.current || !visible) return;

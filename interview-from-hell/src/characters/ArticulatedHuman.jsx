@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -106,30 +106,52 @@ export default function ArticulatedHuman({
     expr: { ...EXPRESSION_PRESETS.neutral },
   });
 
+  // Allocate materials ONCE per character instance and update colors in-place (zero memory leak!)
+  const hasJacket = Boolean(jacketColor);
+  const hasTie = Boolean(tieColor);
   const mats = useMemo(() => {
-    const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.54, metalness: 0.02 });
-    const blush = new THREE.MeshStandardMaterial({ color: '#C95A52', transparent: true, opacity: 0, roughness: 0.65, depthWrite: false });
-    const hair = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.66, metalness: 0.08 });
-    const grey = new THREE.MeshStandardMaterial({ color: '#9BA0A6', roughness: 0.7, metalness: 0.05 });
-    const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.82, metalness: 0.02 });
-    const jacket = jacketColor ? new THREE.MeshStandardMaterial({ color: jacketColor, roughness: 0.74, metalness: 0.04 }) : null;
-    const tie = tieColor ? new THREE.MeshStandardMaterial({ color: tieColor, roughness: 0.46, metalness: 0.14 }) : null;
-    const trousers = new THREE.MeshStandardMaterial({ color: trouserColor, roughness: 0.84, metalness: 0.03 });
-    const shoes = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.34, metalness: 0.08 });
-    const belt = new THREE.MeshStandardMaterial({ color: '#2C1D15', roughness: 0.42, metalness: 0.05 });
-    const metal = new THREE.MeshStandardMaterial({ color: '#C6CCD4', roughness: 0.24, metalness: 0.9 });
-    const sclera = new THREE.MeshStandardMaterial({ color: '#F2EFE9', roughness: 0.18, metalness: 0.0 });
-    const iris = new THREE.MeshStandardMaterial({ color: eyeColor, roughness: 0.12, metalness: 0.06 });
-    const pupil = new THREE.MeshStandardMaterial({ color: '#0D0D0F', roughness: 0.08, metalness: 0.1 });
-    const lip = new THREE.MeshStandardMaterial({ color: new THREE.Color(skinColor).lerp(new THREE.Color('#A85B56'), 0.48), roughness: 0.44 });
-    const beard = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), facialHair === 'stubble' ? 0.56 : 0.08),
-      roughness: 0.88,
-    });
-    const glassesFrame = new THREE.MeshStandardMaterial({ color: '#14161A', roughness: 0.32, metalness: 0.4 });
-    const glassLens = new THREE.MeshPhysicalMaterial({ color: '#DCEBFF', transparent: true, opacity: 0.18, roughness: 0.04, metalness: 0.1 });
-    return { skin, blush, hair, grey, shirt, jacket, tie, trousers, shoes, belt, metal, sclera, iris, pupil, lip, beard, glassesFrame, glassLens };
-  }, [skinColor, hairColor, facialHair, eyeColor, shirtColor, jacketColor, tieColor, trouserColor, shoeColor]);
+    return {
+      skin: new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.54, metalness: 0.02 }),
+      blush: new THREE.MeshStandardMaterial({ color: '#C95A52', transparent: true, opacity: 0, roughness: 0.65, depthWrite: false }),
+      hair: new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.66, metalness: 0.08 }),
+      grey: new THREE.MeshStandardMaterial({ color: '#9BA0A6', roughness: 0.7, metalness: 0.05 }),
+      shirt: new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.82, metalness: 0.02 }),
+      jacket: new THREE.MeshStandardMaterial({ color: jacketColor || '#24272D', roughness: 0.74, metalness: 0.04 }),
+      tie: new THREE.MeshStandardMaterial({ color: tieColor || '#5A1F24', roughness: 0.46, metalness: 0.14 }),
+      trousers: new THREE.MeshStandardMaterial({ color: trouserColor, roughness: 0.84, metalness: 0.03 }),
+      shoes: new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.34, metalness: 0.08 }),
+      belt: new THREE.MeshStandardMaterial({ color: '#2C1D15', roughness: 0.42, metalness: 0.05 }),
+      metal: new THREE.MeshStandardMaterial({ color: '#C6CCD4', roughness: 0.24, metalness: 0.9 }),
+      sclera: new THREE.MeshStandardMaterial({ color: '#F2EFE9', roughness: 0.18, metalness: 0.0 }),
+      iris: new THREE.MeshStandardMaterial({ color: eyeColor, roughness: 0.12, metalness: 0.06 }),
+      pupil: new THREE.MeshStandardMaterial({ color: '#0D0D0F', roughness: 0.08, metalness: 0.1 }),
+      lip: new THREE.MeshStandardMaterial({ color: new THREE.Color(skinColor).lerp(new THREE.Color('#A85B56'), 0.48), roughness: 0.44 }),
+      beard: new THREE.MeshStandardMaterial({ color: new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), facialHair === 'stubble' ? 0.56 : 0.08), roughness: 0.88 }),
+      glassesFrame: new THREE.MeshStandardMaterial({ color: '#14161A', roughness: 0.32, metalness: 0.4 }),
+      glassLens: new THREE.MeshPhysicalMaterial({ color: '#DCEBFF', transparent: true, opacity: 0.18, roughness: 0.04, metalness: 0.1 }),
+    };
+  }, []);
+
+  // Update colors cleanly without reallocating GPU materials
+  useEffect(() => {
+    mats.skin.color.set(skinColor);
+    mats.hair.color.set(hairColor);
+    mats.shirt.color.set(shirtColor);
+    if (jacketColor) mats.jacket.color.set(jacketColor);
+    if (tieColor) mats.tie.color.set(tieColor);
+    mats.trousers.color.set(trouserColor);
+    mats.shoes.color.set(shoeColor);
+    mats.iris.color.set(eyeColor);
+    mats.lip.color.copy(new THREE.Color(skinColor).lerp(new THREE.Color('#A85B56'), 0.48));
+    mats.beard.color.copy(new THREE.Color(hairColor).lerp(new THREE.Color(skinColor), facialHair === 'stubble' ? 0.56 : 0.08));
+  }, [mats, skinColor, hairColor, facialHair, eyeColor, shirtColor, jacketColor, tieColor, trouserColor, shoeColor]);
+
+  // Properly dispose all GPU materials on unmount
+  useEffect(() => {
+    return () => {
+      Object.values(mats).forEach((m) => m?.dispose?.());
+    };
+  }, [mats]);
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(0.05, rawDelta);
@@ -406,7 +428,7 @@ export default function ArticulatedHuman({
   });
 
   const shoulderW = female ? 0.185 : 0.215;
-  const upperMat = mats.jacket ?? mats.shirt;
+  const upperMat = hasJacket ? mats.jacket : mats.shirt;
   const torsoW = female ? 0.155 : 0.18;
 
   const renderHand = (side) => {
@@ -485,7 +507,7 @@ export default function ArticulatedHuman({
             <capsuleGeometry args={[0.108, torsoW * 1.35, 6, 12]} />
           </mesh>
 
-          {mats.jacket ? (
+          {hasJacket ? (
             <>
               <mesh position={[0, 0.32, 0.108]} material={mats.shirt}>
                 <boxGeometry args={[0.11, 0.26, 0.015]} />
@@ -496,7 +518,7 @@ export default function ArticulatedHuman({
               <mesh position={[0.072, 0.33, 0.116]} rotation={[0, 0, 0.18]} material={mats.jacket}>
                 <boxGeometry args={[0.058, 0.26, 0.018]} />
               </mesh>
-              {mats.tie && (
+              {hasTie && (
                 <mesh position={[0, 0.31, 0.121]} material={mats.tie}>
                   <boxGeometry args={[0.036, 0.26, 0.012]} />
                 </mesh>

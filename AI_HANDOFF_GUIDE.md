@@ -27,6 +27,8 @@ cd interview-from-hell
 npm install
 npm run dev
 # Opens on http://localhost:5173/
+# Run automated physics, collision, customization & 9-stage QA tests:
+npm test
 # Production build:
 npm run build
 ```
@@ -66,6 +68,8 @@ game/
         │   └── ProceduralTextures.js  # Cached Canvas PBR textures (marble, walnut, skyline, resume, signs)
         ├── environments/
         │   └── OfficeWorld.jsx        # Connected Reception + Corridor + Interview Room + Elevator Lobby
+        ├── physics/
+        │   └── worldColliders.js      # Single-source AABB/circle colliders, dynamic doors & spatial reach checks
         ├── characters/
         │   ├── humanMotion.js         # Biomechanical gait, sit/stand curves, damping, 15 expressions
         │   ├── ArticulatedHuman.jsx   # Modular procedural PBR human rig + autonomous interviewer acts

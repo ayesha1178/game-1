@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { STAGES } from '../data/stages';
 import {
+  EYE_COLORS,
   FACIAL_HAIR,
   HAIR_COLORS,
   HAIR_STYLES,
@@ -124,6 +125,7 @@ export function CustomizePanel() {
         <p className="panel-sub">All presets share the same humanoid skeleton, animations, and IK rig.</p>
 
         <Swatches label="Skin Tone" list={SKIN_TONES} value={custom.skinTone} field="skinTone" />
+        <Swatches label="Eye Color" list={EYE_COLORS} value={custom.eyeColor} field="eyeColor" />
         <Pills label="Hair Style" list={HAIR_STYLES} value={custom.hairStyle} field="hairStyle" />
         <Swatches label="Hair Color" list={HAIR_COLORS} value={custom.hairColor} field="hairColor" />
         <Pills label="Facial Hair" list={FACIAL_HAIR} value={custom.facialHair} field="facialHair" />
@@ -201,13 +203,15 @@ export function SettingsModal() {
   const settings = useGameStore((s) => s.settings);
   const update = useGameStore((s) => s.updateSettings);
   const setScreen = useGameStore((s) => s.setScreen);
+  const prevScreen = useGameStore((s) => s.prevScreen);
+  const returnTo = prevScreen === 'paused' ? 'paused' : 'menu';
 
   return (
     <div className="overlay center-overlay">
       <div className="modal">
         <div className="panel-head">
           <h2>SETTINGS</h2>
-          <button className="btn-ghost" onClick={() => setScreen('menu')}>Close</button>
+          <button className="btn-ghost" onClick={() => setScreen(returnTo)}>Close</button>
         </div>
         <div className="setting-row">
           <label>Mouse Sensitivity ({settings.mouseSensitivity.toFixed(1)}×)</label>
@@ -380,6 +384,7 @@ export function PauseMenu() {
         <div className="modal-actions">
           <button className="btn-primary" onClick={() => setScreen('playing')}>Resume Interview</button>
           <button className="btn-secondary" onClick={restart}>Restart Stage</button>
+          <button className="btn-secondary" onClick={() => setScreen('settings')}>Settings</button>
           <button className="btn-secondary" onClick={() => setScreen('levels')}>Level Select</button>
           <button className="btn-ghost" onClick={() => setScreen('menu')}>Main Menu</button>
         </div>
